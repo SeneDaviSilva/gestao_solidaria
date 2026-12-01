@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import { getOrganizationContext } from "@/utils/supabase/organization";
 import { sortSupportTypes } from "@/utils/supportTypes";
 
 export type SupportType = {
@@ -19,23 +20,29 @@ function revalidateSupportTypePaths() {
 }
 
 export async function getSupportTypes(): Promise<SupportType[]> {
+  const context = await getOrganizationContext();
+  if (!context) {
+    return [];
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("support_types")
     .select("id, name")
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null)
     .order("name", { ascending: true });
 
   if (error) {
-    throw new Error(`Não foi possível carregar os tipos de apoio: ${error.message}`);
+    throw new Error(
+      `Não foi possível carregar os tipos de apoio: ${error.message}`,
+    );
   }
 
   return sortSupportTypes((data ?? []) as SupportType[]);
 }
 
-export async function createSupportType(
-  name: string,
-): Promise<{
+export async function createSupportType(name: string): Promise<{
   success: boolean;
   data?: SupportType;
   error?: string;
@@ -45,10 +52,21 @@ export async function createSupportType(
     return { success: false, error: "Informe o nome do tipo de apoio." };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("support_types")
-    .insert({ name: trimmedName })
+    .insert({
+      name: trimmedName,
+      organization_id: context.organizationId,
+    })
     .select("id, name")
     .single();
 
@@ -79,11 +97,20 @@ export async function updateSupportType(
     return { success: false, error: "Informe o nome do tipo de apoio." };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const { data: currentType, error: lookupError } = await supabase
     .from("support_types")
     .select("name")
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .maybeSingle();
 
   if (lookupError) {
@@ -103,6 +130,7 @@ export async function updateSupportType(
     .from("support_types")
     .update({ name: trimmedName })
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .select("id")
     .maybeSingle();
 
@@ -125,11 +153,20 @@ export async function deleteSupportType(
     return { success: false, error: "Tipo de apoio inválido." };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const { data: supportType, error: lookupError } = await supabase
     .from("support_types")
     .select("name")
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .maybeSingle();
 
   if (lookupError) {
@@ -149,6 +186,7 @@ export async function deleteSupportType(
     .from("support_types")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (error) {

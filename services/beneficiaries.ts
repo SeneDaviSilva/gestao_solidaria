@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import { getOrganizationContext } from "@/utils/supabase/organization";
 import type { Beneficiary } from "@/utils/supabase/beneficiaries";
 import { normalizeText } from "@/utils/normalizeText";
 import type { SortBy, SortOrder } from "@/utils/sorting";
@@ -13,10 +14,16 @@ export async function getBeneficiaries(
   sortBy: SortBy = "created_at",
   sortOrder: SortOrder = "desc",
 ): Promise<Beneficiary[]> {
+  const context = await getOrganizationContext();
+  if (!context) {
+    return [];
+  }
+
   const supabase = await createClient();
   let request = supabase
     .from("beneficiaries")
     .select("id, name, contact, category, created_at, created_by_name")
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (searchQuery) {
@@ -33,15 +40,19 @@ export async function getBeneficiaries(
 
   return beneficiaries.sort((first, second) => {
     if (sortBy === "name") {
-      return first.name.localeCompare(second.name, "pt-BR", {
-        sensitivity: "base",
-      }) * direction;
+      return (
+        first.name.localeCompare(second.name, "pt-BR", {
+          sensitivity: "base",
+        }) * direction
+      );
     }
 
     if (sortBy === "category") {
-      return (first.category ?? "").localeCompare(second.category ?? "", "pt-BR", {
-        sensitivity: "base",
-      }) * direction;
+      return (
+        (first.category ?? "").localeCompare(second.category ?? "", "pt-BR", {
+          sensitivity: "base",
+        }) * direction
+      );
     }
 
     const firstDate = Date.parse(first.created_at);
@@ -57,6 +68,14 @@ export async function getBeneficiaries(
 export async function createBeneficiary(
   data: BeneficiaryInput,
 ): Promise<{ success: boolean; error?: string }> {
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -74,6 +93,7 @@ export async function createBeneficiary(
     ...data,
     contact: contact || null,
     created_by_name: createdByName,
+    organization_id: context.organizationId,
   });
 
   if (error) {
@@ -99,11 +119,20 @@ export async function updateBeneficiary(
     };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const { data: updatedRecord, error } = await supabase
     .from("beneficiaries")
     .update({ name, contact, category })
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null)
     .select("id")
     .maybeSingle();
@@ -135,9 +164,7 @@ export async function createBeneficiariesBulk(
 
   const candidates = items.filter(
     (item) =>
-      item &&
-      typeof item.name === "string" &&
-      item.name.trim().length > 0,
+      item && typeof item.name === "string" && item.name.trim().length > 0,
   );
   if (candidates.length === 0) {
     return {
@@ -147,10 +174,20 @@ export async function createBeneficiariesBulk(
     };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return {
+      success: false,
+      count: 0,
+      error: "Sua conta não está vinculada a nenhuma organização.",
+    };
+  }
+
   const supabase = await createClient();
   const { data: supportTypeRows, error: supportTypesError } = await supabase
     .from("support_types")
     .select("name")
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (supportTypesError) {
@@ -213,10 +250,12 @@ export async function createBeneficiariesBulk(
     user?.user_metadata?.full_name?.trim() ||
     user?.email?.split("@")[0] ||
     "Usuário";
+
   const { error } = await supabase.from("beneficiaries").insert(
     rows.map((row) => ({
       ...row,
       created_by_name: createdByName,
+      organization_id: context.organizationId,
     })),
   );
 
@@ -236,12 +275,19 @@ export async function deleteBeneficiary(
     return { success: false };
   }
 
+  const context = await getOrganizationContext();
+  if (!context) {
+    return { success: false };
+  }
+
   const supabase = await createClient();
   const deletedAt = new Date().toISOString();
+
   const { error: beneficiaryError } = await supabase
     .from("beneficiaries")
     .update({ deleted_at: deletedAt })
     .eq("id", id)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (beneficiaryError) {
@@ -252,6 +298,7 @@ export async function deleteBeneficiary(
     .from("attendances")
     .update({ deleted_at: deletedAt })
     .eq("beneficiary_id", id)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (attendanceError) {

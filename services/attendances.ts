@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import { getOrganizationContext } from "@/utils/supabase/organization";
 import type { Attendance } from "@/utils/supabase/attendances";
-import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 import { normalizeText } from "@/utils/normalizeText";
 import type { SortBy, SortOrder } from "@/utils/sorting";
 
@@ -22,18 +22,28 @@ function normalizeAmountCents(value: unknown): number {
   return Math.round(numeric);
 }
 
+function canWriteAttendances(role: string): boolean {
+  return role === "admin" || role === "operator";
+}
+
 export async function getAttendances(
   searchQuery?: string,
   filterType?: string,
   sortBy: SortBy = "created_at",
   sortOrder: SortOrder = "desc",
 ): Promise<Attendance[]> {
+  const context = await getOrganizationContext();
+  if (!context) {
+    return [];
+  }
+
   const supabase = await createClient();
   let request = supabase
     .from("attendances")
     .select(
       "id, beneficiary_id, type, description, amount_cents, date, created_at, created_by_name, beneficiaries ( name )",
     )
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (searchQuery) {
@@ -101,8 +111,8 @@ export async function getAttendances(
 export async function createAttendance(
   data: AttendanceInput,
 ): Promise<{ success: boolean; error?: string }> {
-  const authorized = await canCurrentUserManageAttendances();
-  if (!authorized) {
+  const context = await getOrganizationContext();
+  if (!context || !canWriteAttendances(context.role)) {
     return {
       success: false,
       error: "Você não tem permissão para registrar atendimentos.",
@@ -124,6 +134,7 @@ export async function createAttendance(
     description: data.description,
     amount_cents: normalizeAmountCents(data.amount_cents),
     created_by_name: createdByName,
+    organization_id: context.organizationId,
   });
 
   if (error) {
@@ -145,8 +156,8 @@ export async function updateAttendance(
     amount_cents?: number;
   },
 ): Promise<{ success: boolean; error?: string }> {
-  const authorized = await canCurrentUserManageAttendances();
-  if (!authorized) {
+  const context = await getOrganizationContext();
+  if (!context || !canWriteAttendances(context.role)) {
     return {
       success: false,
       error: "Você não tem permissão para editar atendimentos.",
@@ -174,6 +185,7 @@ export async function updateAttendance(
       amount_cents: normalizeAmountCents(data.amount_cents),
     })
     .eq("id", trimmedId)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null)
     .select("id")
     .maybeSingle();
@@ -199,8 +211,8 @@ export async function createAttendancesBulk(
     amount_cents?: number;
   }[],
 ): Promise<{ success: boolean; count: number; error?: string }> {
-  const authorized = await canCurrentUserManageAttendances();
-  if (!authorized) {
+  const context = await getOrganizationContext();
+  if (!context || !canWriteAttendances(context.role)) {
     return {
       success: false,
       count: 0,
@@ -241,11 +253,13 @@ export async function createAttendancesBulk(
     supabase
       .from("beneficiaries")
       .select("id")
+      .eq("organization_id", context.organizationId)
       .in("id", beneficiaryIds)
       .is("deleted_at", null),
     supabase
       .from("support_types")
       .select("name")
+      .eq("organization_id", context.organizationId)
       .is("deleted_at", null),
   ]);
 
@@ -315,10 +329,12 @@ export async function createAttendancesBulk(
     user?.user_metadata?.full_name?.trim() ||
     user?.email?.split("@")[0] ||
     "Usuário";
+
   const { error } = await supabase.from("attendances").insert(
     rows.map((row) => ({
       ...row,
       created_by_name: createdByName,
+      organization_id: context.organizationId,
     })),
   );
 
@@ -336,8 +352,8 @@ export async function createAttendancesBulk(
 export async function deleteAttendance(
   id: string,
 ): Promise<{ success: boolean }> {
-  const authorized = await canCurrentUserManageAttendances();
-  if (!authorized || !id.trim()) {
+  const context = await getOrganizationContext();
+  if (!context || !canWriteAttendances(context.role) || !id.trim()) {
     return { success: false };
   }
 
@@ -346,6 +362,7 @@ export async function deleteAttendance(
     .from("attendances")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
+    .eq("organization_id", context.organizationId)
     .is("deleted_at", null);
 
   if (error) {

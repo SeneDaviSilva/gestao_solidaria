@@ -13,8 +13,10 @@ import {
   Moon,
   Pencil,
   Plus,
+  Shield,
   Sun,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +30,14 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  addOrganizationMember,
+  getOrganizationMembers,
+  removeOrganizationMember,
+  updateOrganizationMemberRole,
+  type OrganizationMember,
+  type OrgRole,
+} from "@/services/members";
 import { updateOrganizationSettings } from "@/services/settings";
 import {
   createSupportType,
@@ -40,6 +50,21 @@ import { sortSupportTypes } from "@/utils/supportTypes";
 type SupportTypeOption = {
   id: string;
   name: string;
+};
+
+const roleLabels: Record<OrgRole, string> = {
+  admin: "Administrador",
+  operator: "Operador",
+  viewer: "Visualizador",
+};
+
+const roleBadgeStyles: Record<OrgRole, string> = {
+  admin:
+    "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  operator:
+    "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+  viewer:
+    "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
 };
 
 const compactTablesEvent = "compact-tables-preference-change";
@@ -83,6 +108,9 @@ const supportContacts = [
 export function SettingsClient({
   initialSupportTypes,
   initialOrgSettings,
+  initialMembers = [],
+  currentUserRole = "viewer",
+  currentUserEmail = "",
 }: {
   initialSupportTypes: SupportTypeOption[];
   initialOrgSettings: {
@@ -90,7 +118,11 @@ export function SettingsClient({
     cnpj: string;
     city: string;
   };
+  initialMembers?: OrganizationMember[];
+  currentUserRole?: OrgRole;
+  currentUserEmail?: string;
 }) {
+  const isAdmin = currentUserRole === "admin";
   const { theme, setTheme } = useTheme();
   const [supabase] = useState(() => createClient());
   const [accountLoading, setAccountLoading] = useState(true);
@@ -109,6 +141,12 @@ export function SettingsClient({
   );
   const [orgCity, setOrgCity] = useState(initialOrgSettings.city);
   const [organizationSaving, setOrganizationSaving] = useState(false);
+
+  const [members, setMembers] = useState<OrganizationMember[]>(initialMembers);
+  const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberRole, setNewMemberRole] = useState<OrgRole>("operator");
+  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+
   const [supportTypes, setSupportTypes] =
     useState<SupportTypeOption[]>(initialSupportTypes);
   const [newSupportType, setNewSupportType] = useState("");
@@ -173,6 +211,11 @@ export function SettingsClient({
 
   async function saveOrganization(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isAdmin) {
+      toast.error("Apenas administradores podem alterar os dados da ONG.");
+      return;
+    }
+
     setOrganizationSaving(true);
     try {
       const result = await updateOrganizationSettings({
@@ -181,7 +224,9 @@ export function SettingsClient({
         city: orgCity,
       });
       if (!result.success) {
-        toast.error("Não foi possível salvar a identidade da ONG.");
+        toast.error("Não foi possível salvar a identidade da ONG.", {
+          description: result.error,
+        });
         return;
       }
       toast.success("Identidade da ONG salva com sucesso.");
@@ -192,6 +237,104 @@ export function SettingsClient({
       });
     } finally {
       setOrganizationSaving(false);
+    }
+  }
+
+  async function handleAddMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isAdmin) return;
+
+    const email = newMemberEmail.trim().toLowerCase();
+    if (!email) {
+      toast.error("Informe o e-mail do membro da equipe.");
+      return;
+    }
+
+    setSavingMemberId("new");
+    try {
+      const result = await addOrganizationMember(email, newMemberRole);
+      if (!result.success) {
+        toast.error("Não foi possível adicionar o membro.", {
+          description: result.error,
+        });
+        return;
+      }
+
+      const updatedList = await getOrganizationMembers();
+      setMembers(updatedList);
+      setNewMemberEmail("");
+      setNewMemberRole("operator");
+      toast.success("Membro adicionado à instituição.");
+    } catch (error) {
+      toast.error("Não foi possível adicionar o membro.", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+      });
+    } finally {
+      setSavingMemberId(null);
+    }
+  }
+
+  async function handleChangeMemberRole(memberId: string, role: OrgRole) {
+    if (!isAdmin) return;
+
+    setSavingMemberId(memberId);
+    try {
+      const result = await updateOrganizationMemberRole(memberId, role);
+      if (!result.success) {
+        toast.error("Não foi possível alterar o papel.", {
+          description: result.error,
+        });
+        return;
+      }
+
+      setMembers((current) =>
+        current.map((member) =>
+          member.id === memberId ? { ...member, role } : member,
+        ),
+      );
+      toast.success("Permissão atualizada.");
+    } catch (error) {
+      toast.error("Não foi possível alterar o papel.", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+      });
+    } finally {
+      setSavingMemberId(null);
+    }
+  }
+
+  async function handleRemoveMember(member: OrganizationMember) {
+    if (!isAdmin) return;
+    if (
+      !window.confirm(
+        `Remover o acesso de "${member.email}" desta instituição?`,
+      )
+    ) {
+      return;
+    }
+
+    setSavingMemberId(member.id);
+    try {
+      const result = await removeOrganizationMember(member.id);
+      if (!result.success) {
+        toast.error("Não foi possível remover o membro.", {
+          description: result.error,
+        });
+        return;
+      }
+
+      setMembers((current) =>
+        current.filter((item) => item.id !== member.id),
+      );
+      toast.success("Membro removido da instituição.");
+    } catch (error) {
+      toast.error("Não foi possível remover o membro.", {
+        description:
+          error instanceof Error ? error.message : "Tente novamente.",
+      });
+    } finally {
+      setSavingMemberId(null);
     }
   }
 
@@ -401,12 +544,17 @@ export function SettingsClient({
     }
   }
 
+  const adminCount = members.filter((member) => member.role === "admin").length;
+  const normalizedCurrentEmail = (currentUserEmail || currentEmail)
+    .trim()
+    .toLowerCase();
+
   return (
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Configurações</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Gerencie a aparência, os dados da conta e encontre ajuda para usar o sistema.
+          Gerencie a aparência, a instituição, a equipe e encontre ajuda para usar o sistema.
         </p>
       </div>
 
@@ -473,7 +621,7 @@ export function SettingsClient({
               <Label htmlFor="organization-name">Nome da Instituição</Label>
               <Input
                 className="border-zinc-200 dark:border-zinc-700"
-                disabled={organizationSaving}
+                disabled={!isAdmin || organizationSaving}
                 id="organization-name"
                 onChange={(event) => setOrgName(event.target.value)}
                 placeholder="Ex: Associação Comunitária"
@@ -485,7 +633,7 @@ export function SettingsClient({
                 <Label htmlFor="organization-cnpj">CNPJ</Label>
                 <Input
                   className="border-zinc-200 dark:border-zinc-700"
-                  disabled={organizationSaving}
+                  disabled={!isAdmin || organizationSaving}
                   id="organization-cnpj"
                   inputMode="numeric"
                   maxLength={18}
@@ -498,7 +646,7 @@ export function SettingsClient({
                 <Label htmlFor="organization-city">Cidade / UF</Label>
                 <Input
                   className="border-zinc-200 dark:border-zinc-700"
-                  disabled={organizationSaving}
+                  disabled={!isAdmin || organizationSaving}
                   id="organization-city"
                   onChange={(event) => setOrgCity(event.target.value)}
                   placeholder="Ex: São Paulo - SP"
@@ -506,13 +654,193 @@ export function SettingsClient({
                 />
               </div>
             </div>
-            <Button
-              disabled={organizationSaving}
-              type="submit"
-            >
-              {organizationSaving ? "Salvando..." : "Salvar identidade"}
-            </Button>
+            {isAdmin ? (
+              <Button disabled={organizationSaving} type="submit">
+                {organizationSaving ? "Salvando..." : "Salvar identidade"}
+              </Button>
+            ) : (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Apenas administradores da instituição podem editar estes dados.
+              </p>
+            )}
           </form>
+        </CardContent>
+      </Card>
+
+      <Card className="border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              Equipe e Permissões
+            </CardTitle>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${roleBadgeStyles[currentUserRole]}`}
+            >
+              Seu papel: {roleLabels[currentUserRole]}
+            </span>
+          </div>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            Controle quem tem acesso aos dados desta ONG e o nível de permissão de cada pessoa.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-2 rounded-md border border-zinc-200 bg-zinc-50/70 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-400 sm:grid-cols-3">
+            <div>
+              <strong className="text-zinc-900 dark:text-zinc-200">
+                Administrador:
+              </strong>{" "}
+              acesso total às configurações, equipe e atendimentos.
+            </div>
+            <div>
+              <strong className="text-zinc-900 dark:text-zinc-200">
+                Operador:
+              </strong>{" "}
+              cadastra, edita e importa assistidos e atendimentos.
+            </div>
+            <div>
+              <strong className="text-zinc-900 dark:text-zinc-200">
+                Visualizador:
+              </strong>{" "}
+              consulta relatórios e listas em modo leitura.
+            </div>
+          </div>
+
+          {isAdmin && (
+            <form
+              className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={handleAddMember}
+            >
+              <Input
+                aria-label="E-mail do novo membro"
+                className="flex-1 border-zinc-200 dark:border-zinc-700"
+                disabled={savingMemberId !== null}
+                onChange={(event) => setNewMemberEmail(event.target.value)}
+                placeholder="email@exemplo.com"
+                type="email"
+                value={newMemberEmail}
+              />
+              <select
+                aria-label="Papel do novo membro"
+                className="h-9 rounded-md border border-zinc-200 bg-white px-3 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                disabled={savingMemberId !== null}
+                onChange={(event) =>
+                  setNewMemberRole(event.target.value as OrgRole)
+                }
+                value={newMemberRole}
+              >
+                <option value="operator">Operador</option>
+                <option value="viewer">Visualizador</option>
+                <option value="admin">Administrador</option>
+              </select>
+              <Button
+                disabled={savingMemberId !== null || !newMemberEmail.trim()}
+                type="submit"
+              >
+                <UserPlus className="mr-2 h-4 w-4" />
+                Adicionar
+              </Button>
+            </form>
+          )}
+
+          {members.length === 0 ? (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Nenhum membro vinculado encontrado.
+            </p>
+          ) : (
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {members.map((member) => {
+                const isSelf =
+                  member.email.trim().toLowerCase() === normalizedCurrentEmail;
+                const isLastAdmin =
+                  member.role === "admin" && adminCount <= 1;
+
+                return (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    key={member.id}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium">
+                          {member.email}
+                        </span>
+                        {isSelf && (
+                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            Você
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {member.user_id
+                          ? "Conta ativa"
+                          : "Aguardando primeiro login com este e-mail"}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isAdmin ? (
+                        <>
+                          <select
+                            aria-label={`Permissão de ${member.email}`}
+                            className="h-8 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                            disabled={
+                              savingMemberId === member.id || isLastAdmin
+                            }
+                            onChange={(event) =>
+                              void handleChangeMemberRole(
+                                member.id,
+                                event.target.value as OrgRole,
+                              )
+                            }
+                            title={
+                              isLastAdmin
+                                ? "A instituição precisa ter pelo menos um administrador."
+                                : undefined
+                            }
+                            value={member.role}
+                          >
+                            <option value="admin">Administrador</option>
+                            <option value="operator">Operador</option>
+                            <option value="viewer">Visualizador</option>
+                          </select>
+
+                          <Button
+                            aria-label={`Remover ${member.email}`}
+                            className="hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+                            disabled={
+                              savingMemberId === member.id ||
+                              isSelf ||
+                              isLastAdmin
+                            }
+                            onClick={() => void handleRemoveMember(member)}
+                            size="icon"
+                            title={
+                              isSelf
+                                ? "Você não pode remover seu próprio acesso."
+                                : isLastAdmin
+                                  ? "Não é possível remover o único administrador."
+                                  : "Remover membro"
+                            }
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </>
+                      ) : (
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${roleBadgeStyles[member.role]}`}
+                        >
+                          {roleLabels[member.role]}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
@@ -792,7 +1120,7 @@ export function SettingsClient({
 
           <div className="space-y-3">
             <h3 className="text-base font-semibold">
-              1. Assistidos (Ficha Cadastral)
+1. Assistidos (Ficha Cadastral)
             </h3>
             <ul className="list-disc space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
               <li>
@@ -815,7 +1143,7 @@ export function SettingsClient({
 
           <div className="space-y-3">
             <h3 className="text-base font-semibold">
-              2. Atendimentos (Histórico de Entregas)
+2. Atendimentos (Histórico de Entregas)
             </h3>
             <ul className="list-disc space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
               <li>
@@ -840,7 +1168,7 @@ export function SettingsClient({
 
           <div className="space-y-3">
             <h3 className="text-base font-semibold">
-              3. Consultas, Auditoria e Planilhas
+3. Consultas, Auditoria e Planilhas
             </h3>
             <ul className="list-disc space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
               <li>

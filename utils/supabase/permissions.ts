@@ -1,26 +1,27 @@
-import { createClient } from "@/utils/supabase/server";
+import {
+  getOrganizationContext,
+  type OrgRole,
+} from "@/utils/supabase/organization";
+
+export async function getCurrentUserOrgRole(): Promise<OrgRole | null> {
+  const context = await getOrganizationContext();
+  return context?.role ?? null;
+}
 
 export async function canCurrentUserManageAttendances(): Promise<boolean> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  const email = user?.email?.trim().toLowerCase();
-  if (authError || !email) {
+  const context = await getOrganizationContext();
+  if (!context) {
     return false;
   }
 
-  const { data, error } = await supabase
-    .from("attendance_authorized_emails")
-    .select("id")
-    .eq("email", email)
-    .maybeSingle();
+  return context.role === "admin" || context.role === "operator";
+}
 
-  if (error) {
+export async function canCurrentUserManageOrganization(): Promise<boolean> {
+  const context = await getOrganizationContext();
+  if (!context) {
     return false;
   }
 
-  return Boolean(data);
+  return context.role === "admin";
 }
