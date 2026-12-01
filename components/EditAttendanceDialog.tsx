@@ -23,6 +23,11 @@ import {
 } from "@/components/ui/select";
 import { createSupportType, type SupportType } from "@/services/supportTypes";
 import { updateAttendance } from "@/services/attendances";
+import {
+  formatCentsToBRL,
+  formatCurrencyInput,
+  parseCurrencyInputToCents,
+} from "@/utils/currency";
 import { sortSupportTypes } from "@/utils/supportTypes";
 
 type AttendanceToEdit = {
@@ -30,6 +35,7 @@ type AttendanceToEdit = {
   beneficiary_id: string;
   type: string;
   description?: string | null;
+  amount_cents?: number | null;
 };
 
 type BeneficiaryOption = { id: string; name: string };
@@ -48,6 +54,11 @@ export function EditAttendanceDialog({
     attendance.beneficiary_id,
   );
   const [type, setType] = useState<string | null>(attendance.type);
+  const [amountInput, setAmountInput] = useState(
+    attendance.amount_cents && attendance.amount_cents > 0
+      ? formatCentsToBRL(attendance.amount_cents)
+      : "",
+  );
   const [description, setDescription] = useState(attendance.description ?? "");
   const [addedSupportTypes, setAddedSupportTypes] = useState<SupportType[]>([]);
   const [showNewTypeForm, setShowNewTypeForm] = useState(false);
@@ -107,6 +118,7 @@ export function EditAttendanceDialog({
         beneficiary_id: selectedBeneficiaryId,
         type,
         description,
+        amount_cents: parseCurrencyInputToCents(amountInput),
       });
       if (!result.success) {
         toast.error("Não foi possível atualizar o atendimento.", {
@@ -136,6 +148,11 @@ export function EditAttendanceDialog({
         if (nextOpen) {
           setSelectedBeneficiaryId(attendance.beneficiary_id);
           setType(attendance.type);
+          setAmountInput(
+            attendance.amount_cents && attendance.amount_cents > 0
+              ? formatCentsToBRL(attendance.amount_cents)
+              : "",
+          );
           setDescription(attendance.description ?? "");
           setShowNewTypeForm(false);
           setNewTypeName("");
@@ -252,6 +269,20 @@ export function EditAttendanceDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`attendance-amount-${attendance.id}`}>
+              Valor Doado / Estimado (Opcional)
+            </Label>
+            <Input
+              id={`attendance-amount-${attendance.id}`}
+              inputMode="numeric"
+              onChange={(event) =>
+                setAmountInput(formatCurrencyInput(event.target.value))
+              }
+              placeholder="R$ 0,00"
+              value={amountInput}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor={`attendance-description-${attendance.id}`}>
