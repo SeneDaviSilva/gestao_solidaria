@@ -123,6 +123,8 @@ export function SettingsClient({
   currentUserEmail?: string;
 }) {
   const isAdmin = currentUserRole === "admin";
+  const canManageSupportTypes =
+    currentUserRole === "admin" || currentUserRole === "operator";
   const { theme, setTheme } = useTheme();
   const [supabase] = useState(() => createClient());
   const [accountLoading, setAccountLoading] = useState(true);
@@ -340,6 +342,8 @@ export function SettingsClient({
 
   async function addSupportType(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canManageSupportTypes) return;
+
     const name = newSupportType.trim();
     if (!name) {
       toast.error("Informe o nome do tipo de apoio.");
@@ -373,6 +377,8 @@ export function SettingsClient({
   }
 
   async function saveSupportType(id: string) {
+    if (!canManageSupportTypes) return;
+
     setSavingSupportId(id);
     try {
       const result = await updateSupportType(id, editingSupportName);
@@ -404,6 +410,7 @@ export function SettingsClient({
   }
 
   async function removeSupportType(type: SupportTypeOption) {
+    if (!canManageSupportTypes) return;
     if (!window.confirm(`Excluir o tipo de apoio "${type.name}"?`)) {
       return;
     }
@@ -848,30 +855,34 @@ export function SettingsClient({
         <CardHeader>
           <CardTitle>Gerenciar Tipos de Apoio</CardTitle>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Adicione, renomeie ou remova opções usadas nos cadastros.
+            {canManageSupportTypes
+              ? "Adicione, renomeie ou remova opções usadas nos cadastros."
+              : "Opções cadastradas pela instituição para classificação dos atendimentos."}
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form
-            className="flex flex-col gap-2 sm:flex-row"
-            onSubmit={addSupportType}
-          >
-            <Input
-              aria-label="Novo tipo de apoio"
-              className="border-zinc-200 dark:border-zinc-700"
-              disabled={savingSupportId !== null}
-              onChange={(event) => setNewSupportType(event.target.value)}
-              placeholder="Nome do novo tipo"
-              value={newSupportType}
-            />
-            <Button
-              disabled={savingSupportId !== null || !newSupportType.trim()}
-              type="submit"
+          {canManageSupportTypes && (
+            <form
+              className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={addSupportType}
             >
-              <Plus className="mr-2 h-4 w-4" />
-              Adicionar
-            </Button>
-          </form>
+              <Input
+                aria-label="Novo tipo de apoio"
+                className="border-zinc-200 dark:border-zinc-700"
+                disabled={savingSupportId !== null}
+                onChange={(event) => setNewSupportType(event.target.value)}
+                placeholder="Nome do novo tipo"
+                value={newSupportType}
+              />
+              <Button
+                disabled={savingSupportId !== null || !newSupportType.trim()}
+                type="submit"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Adicionar
+              </Button>
+            </form>
+          )}
           {supportTypes.length === 0 ? (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
               Nenhum tipo de apoio cadastrado.
@@ -887,7 +898,7 @@ export function SettingsClient({
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                     key={type.id}
                   >
-                    {isEditing && !isOther ? (
+                    {canManageSupportTypes && isEditing && !isOther ? (
                       <Input
                         aria-label={`Renomear ${type.name}`}
                         autoFocus
@@ -907,82 +918,88 @@ export function SettingsClient({
                           <span className="rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                             Padrão
                           </span>
-                          <Button
-                            aria-label="Editar tipo padrão"
-                            disabled
-                            size="icon"
-                            title="Este tipo padrão não pode ser editado."
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            aria-label="Excluir tipo padrão"
-                            disabled
-                            size="icon"
-                            title="Este tipo padrão não pode ser excluído."
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {canManageSupportTypes && (
+                            <>
+                              <Button
+                                aria-label="Editar tipo padrão"
+                                disabled
+                                size="icon"
+                                title="Este tipo padrão não pode ser editado."
+                                type="button"
+                                variant="ghost"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                aria-label="Excluir tipo padrão"
+                                disabled
+                                size="icon"
+                                title="Este tipo padrão não pode ser excluído."
+                                type="button"
+                                variant="ghost"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
                         </>
-                      ) : isEditing ? (
-                        <>
-                          <Button
-                            aria-label="Salvar tipo de apoio"
-                            disabled={
-                              savingSupportId === type.id ||
-                              !editingSupportName.trim()
-                            }
-                            onClick={() => void saveSupportType(type.id)}
-                            size="icon"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Check className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            aria-label="Cancelar edição"
-                            onClick={() => {
-                              setEditingSupportId(null);
-                              setEditingSupportName("");
-                            }}
-                            size="icon"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <Button
-                            aria-label={`Editar ${type.name}`}
-                            onClick={() => {
-                              setEditingSupportId(type.id);
-                              setEditingSupportName(type.name);
-                            }}
-                            size="icon"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            aria-label={`Excluir ${type.name}`}
-                            className="hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
-                            disabled={savingSupportId === type.id}
-                            onClick={() => void removeSupportType(type)}
-                            size="icon"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </>
-                      )}
+                      ) : canManageSupportTypes ? (
+                        isEditing ? (
+                          <>
+                            <Button
+                              aria-label="Salvar tipo de apoio"
+                              disabled={
+                                savingSupportId === type.id ||
+                                !editingSupportName.trim()
+                              }
+                              onClick={() => void saveSupportType(type.id)}
+                              size="icon"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Check className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              aria-label="Cancelar edição"
+                              onClick={() => {
+                                setEditingSupportId(null);
+                                setEditingSupportName("");
+                              }}
+                              size="icon"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              aria-label={`Editar ${type.name}`}
+                              onClick={() => {
+                                setEditingSupportId(type.id);
+                                setEditingSupportName(type.name);
+                              }}
+                              size="icon"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              aria-label={`Excluir ${type.name}`}
+                              className="hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+                              disabled={savingSupportId === type.id}
+                              onClick={() => void removeSupportType(type)}
+                              size="icon"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -990,7 +1007,9 @@ export function SettingsClient({
             </ul>
           )}
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            A opção “Outros” não pode ser excluída.
+            {canManageSupportTypes
+              ? "A opção “Outros” não pode ser excluída."
+              : "Apenas administradores e operadores podem adicionar, editar ou excluir tipos de apoio."}
           </p>
         </CardContent>
       </Card>

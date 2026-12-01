@@ -126,6 +126,7 @@ export default function LoginPage() {
           email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/onboarding`,
             data: {
               full_name: name.trim(),
             },
