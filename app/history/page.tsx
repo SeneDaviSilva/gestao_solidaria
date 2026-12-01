@@ -4,6 +4,7 @@ import { DeleteRecordButton } from "@/components/DeleteRecordButton";
 import { EditAttendanceDialog } from "@/components/EditAttendanceDialog";
 import { ExportExcelButton } from "@/components/ExportExcelButton";
 import { SortControls } from "@/components/SortControls";
+import { SortableHeader } from "@/components/SortableHeader";
 import { TableFilters } from "@/components/ui/TableFilters";
 import {
   Card,
@@ -23,6 +24,7 @@ import { deleteAttendance, getAttendances } from "@/services/attendances";
 import { getBeneficiaries } from "@/services/beneficiaries";
 import { getOrganizationSettings } from "@/services/settings";
 import { getSupportTypes } from "@/services/supportTypes";
+import { formatCentsToBRL } from "@/utils/currency";
 import { resolveSortBy, resolveSortOrder } from "@/utils/sorting";
 
 type PageProps = {
@@ -70,9 +72,15 @@ async function HistoryContent({ searchParams }: PageProps) {
     name,
   }));
 
+  const totalAmountCents = allAttendances.reduce(
+    (sum, record) => sum + (record.amount_cents || 0),
+    0,
+  );
+
   const exportData = allAttendances.map((record) => ({
     Assistido: record.beneficiaries?.name || "Não identificado",
     "Tipo de Apoio": record.type,
+    "Valor (R$)": Number(((record.amount_cents || 0) / 100).toFixed(2)),
     Detalhes: record.description || "—",
     Data: new Date(record.date).toLocaleDateString("pt-BR"),
     "Registrado por": record.created_by_name || "Sistema",
@@ -87,20 +95,28 @@ async function HistoryContent({ searchParams }: PageProps) {
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             Total de {allAttendances.length} atendimentos realizados
+            {totalAmountCents > 0 &&
+              ` · ${formatCentsToBRL(totalAmountCents)} registrados`}
           </p>
         </div>
         <ExportExcelButton
           columns={[
             "Assistido",
             "Tipo de Apoio",
+            "Valor (R$)",
             "Detalhes",
             "Data",
             "Registrado por",
           ]}
+          currencyColumns={["Valor (R$)"]}
           data={exportData}
           fileName="historico-atendimentos"
           orgSettings={orgSettings}
           sheetName="Histórico"
+          summaryRow={{
+            Assistido: "TOTAL GERAL",
+            "Valor (R$)": Number((totalAmountCents / 100).toFixed(2)),
+          }}
         />
       </div>
 
@@ -111,6 +127,7 @@ async function HistoryContent({ searchParams }: PageProps) {
             { value: "created_at", label: "Ordem de Adição" },
             { value: "name", label: "Nome" },
             { value: "category", label: "Tipo de Apoio" },
+            { value: "amount", label: "Valor" },
             { value: "date", label: "Data" },
           ]}
         />
@@ -127,10 +144,17 @@ async function HistoryContent({ searchParams }: PageProps) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Assistido</TableHead>
-                  <TableHead>Tipo de Apoio</TableHead>
+                  <SortableHeader sortBy="name">Assistido</SortableHeader>
+                  <SortableHeader sortBy="category">
+                    Tipo de Apoio
+                  </SortableHeader>
                   <TableHead>Detalhes</TableHead>
-                  <TableHead className="text-right">Data</TableHead>
+                  <SortableHeader className="text-right" sortBy="amount">
+                    Valor
+                  </SortableHeader>
+                  <SortableHeader className="text-right" sortBy="date">
+                    Data
+                  </SortableHeader>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
@@ -152,6 +176,17 @@ async function HistoryContent({ searchParams }: PageProps) {
                         type={record.type}
                       />
                     </TableCell>
+                    <TableCell className="text-right font-mono text-sm">
+                      {record.amount_cents > 0 ? (
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                          {formatCentsToBRL(record.amount_cents)}
+                        </span>
+                      ) : (
+                        <span className="text-zinc-400 dark:text-zinc-500">
+                          —
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       {new Date(record.date).toLocaleDateString("pt-BR")}
                       <div className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
@@ -166,6 +201,7 @@ async function HistoryContent({ searchParams }: PageProps) {
                             beneficiary_id: record.beneficiary_id,
                             type: record.type,
                             description: record.description,
+                            amount_cents: record.amount_cents,
                           }}
                           beneficiaries={mappedBeneficiaries}
                           supportTypes={supportTypes}
@@ -183,7 +219,7 @@ async function HistoryContent({ searchParams }: PageProps) {
                   <TableRow>
                     <TableCell
                       className="py-8 text-center text-zinc-500 dark:text-zinc-400"
-                      colSpan={5}
+                      colSpan={6}
                     >
                       Nenhum atendimento encontrado.
                     </TableCell>

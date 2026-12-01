@@ -819,7 +819,9 @@ export function SettingsClient({
             </h3>
             <ul className="list-disc space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
               <li>
-                Selecione um assistido já cadastrado para registrar a entrega.
+                Selecione um assistido já cadastrado para registrar a entrega e,
+                se desejar, informe o <strong>Valor Doado / Estimado</strong>{" "}
+                (opcional).
               </li>
               <li>
                 Crie categorias rapidamente com o botão{" "}
@@ -829,9 +831,9 @@ export function SettingsClient({
               <li>
                 Use <strong>Importar em Massa</strong> com o formato
                 <code className="mx-1 rounded bg-zinc-100 px-1.5 py-0.5 dark:bg-zinc-800">
-                  Nome do Assistido | Tipo de Apoio | Observação
+                  Nome do Assistido | Tipo de Apoio | Observação | Valor
                 </code>
-                .
+                (observação e valor são opcionais).
               </li>
             </ul>
           </div>
