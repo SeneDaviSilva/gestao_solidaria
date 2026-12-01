@@ -30,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentUserLabel, setCurrentUserLabel] = useState("");
+  const [canManageAttendances, setCanManageAttendances] = useState(false);
   const activeUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -46,12 +47,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return fullName || user.email || "Usuário não identificado";
     }
 
+    async function checkAttendancePermission(email?: string) {
+      const normalizedEmail = email?.trim().toLowerCase();
+      if (!normalizedEmail) {
+        setCanManageAttendances(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("attendance_authorized_emails")
+        .select("id")
+        .eq("email", normalizedEmail)
+        .maybeSingle();
+
+      setCanManageAttendances(Boolean(data && !error));
+    }
+
     async function loadCurrentUser() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
       activeUserIdRef.current = user?.id ?? null;
       setCurrentUserLabel(user ? getUserLabel(user) : "");
+      await checkAttendancePermission(user?.email);
     }
 
     void loadCurrentUser();
@@ -77,6 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       activeUserIdRef.current = nextUserId;
       setCurrentUserLabel(user ? getUserLabel(user) : "");
+      void checkAttendancePermission(user?.email);
       router.refresh();
     });
 
@@ -84,6 +103,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, [router]);
+
+  const visibleNavigation = navigation.filter(
+    (item) => item.href !== "/attendances" || canManageAttendances,
+  );
 
   if (pathname === "/login") {
     return <>{children}</>;
@@ -98,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </div>
         <nav className="flex-1 space-y-1 p-4">
-          {navigation.map(({ href, label, Icon }) => (
+          {visibleNavigation.map(({ href, label, Icon }) => (
             <Link
               className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
               href={href}
@@ -147,7 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
           <aside className="fixed inset-x-0 bottom-0 top-16 z-50 flex w-4/5 max-w-xs flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:hidden">
             <nav className="flex-1 space-y-1 p-4">
-              {navigation.map(({ href, label, Icon }) => (
+              {visibleNavigation.map(({ href, label, Icon }) => (
                 <Link
                   className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   href={href}

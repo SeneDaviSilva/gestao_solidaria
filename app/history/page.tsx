@@ -26,6 +26,7 @@ import { getOrganizationSettings } from "@/services/settings";
 import { getSupportTypes } from "@/services/supportTypes";
 import { formatCentsToBRL } from "@/utils/currency";
 import { resolveSortBy, resolveSortOrder } from "@/utils/sorting";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 
 type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -59,14 +60,21 @@ async function HistoryContent({ searchParams }: PageProps) {
   const sortOrder = resolveSortOrder(
     typeof resolvedParams.order === "string" ? resolvedParams.order : null,
   );
-  const [attendances, supportTypes, orgSettings, allAttendances, beneficiaries] =
-    await Promise.all([
-      getAttendances(query, type, sortBy, sortOrder),
-      getSupportTypes(),
-      getOrganizationSettings(),
-      getAttendances(),
-      getBeneficiaries(),
-    ]);
+  const [
+    attendances,
+    supportTypes,
+    orgSettings,
+    allAttendances,
+    beneficiaries,
+    canManageAttendances,
+  ] = await Promise.all([
+    getAttendances(query, type, sortBy, sortOrder),
+    getSupportTypes(),
+    getOrganizationSettings(),
+    getAttendances(),
+    getBeneficiaries(),
+    canCurrentUserManageAttendances(),
+  ]);
   const mappedBeneficiaries = beneficiaries.map(({ id, name }) => ({
     id,
     name,
@@ -155,7 +163,9 @@ async function HistoryContent({ searchParams }: PageProps) {
                   <SortableHeader className="text-right" sortBy="date">
                     Data
                   </SortableHeader>
-                  <TableHead className="text-right">Ações</TableHead>
+                  {canManageAttendances && (
+                    <TableHead className="text-right">Ações</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -193,33 +203,35 @@ async function HistoryContent({ searchParams }: PageProps) {
                         por {record.created_by_name || "Sistema"}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        <EditAttendanceDialog
-                          attendance={{
-                            id: record.id,
-                            beneficiary_id: record.beneficiary_id,
-                            type: record.type,
-                            description: record.description,
-                            amount_cents: record.amount_cents,
-                          }}
-                          beneficiaries={mappedBeneficiaries}
-                          supportTypes={supportTypes}
-                        />
-                        <DeleteRecordButton
-                          confirmMessage="Tem certeza de que deseja enviar este atendimento para a lixeira?"
-                          id={record.id}
-                          onDelete={deleteAttendance}
-                        />
-                      </div>
-                    </TableCell>
+                    {canManageAttendances && (
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1">
+                          <EditAttendanceDialog
+                            attendance={{
+                              id: record.id,
+                              beneficiary_id: record.beneficiary_id,
+                              type: record.type,
+                              description: record.description,
+                              amount_cents: record.amount_cents,
+                            }}
+                            beneficiaries={mappedBeneficiaries}
+                            supportTypes={supportTypes}
+                          />
+                          <DeleteRecordButton
+                            confirmMessage="Tem certeza de que deseja enviar este atendimento para a lixeira?"
+                            id={record.id}
+                            onDelete={deleteAttendance}
+                          />
+                        </div>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
                 {attendances.length === 0 && (
                   <TableRow>
                     <TableCell
                       className="py-8 text-center text-zinc-500 dark:text-zinc-400"
-                      colSpan={6}
+                      colSpan={canManageAttendances ? 6 : 5}
                     >
                       Nenhum atendimento encontrado.
                     </TableCell>

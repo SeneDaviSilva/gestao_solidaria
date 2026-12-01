@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import type { Attendance } from "@/utils/supabase/attendances";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 import { normalizeText } from "@/utils/normalizeText";
 import type { SortBy, SortOrder } from "@/utils/sorting";
 
@@ -100,6 +101,14 @@ export async function getAttendances(
 export async function createAttendance(
   data: AttendanceInput,
 ): Promise<{ success: boolean; error?: string }> {
+  const authorized = await canCurrentUserManageAttendances();
+  if (!authorized) {
+    return {
+      success: false,
+      error: "Você não tem permissão para registrar atendimentos.",
+    };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -136,6 +145,14 @@ export async function updateAttendance(
     amount_cents?: number;
   },
 ): Promise<{ success: boolean; error?: string }> {
+  const authorized = await canCurrentUserManageAttendances();
+  if (!authorized) {
+    return {
+      success: false,
+      error: "Você não tem permissão para editar atendimentos.",
+    };
+  }
+
   const trimmedId = id.trim();
   const beneficiaryId = data.beneficiary_id.trim();
   const type = data.type.trim();
@@ -182,6 +199,15 @@ export async function createAttendancesBulk(
     amount_cents?: number;
   }[],
 ): Promise<{ success: boolean; count: number; error?: string }> {
+  const authorized = await canCurrentUserManageAttendances();
+  if (!authorized) {
+    return {
+      success: false,
+      count: 0,
+      error: "Você não tem permissão para importar atendimentos.",
+    };
+  }
+
   if (!Array.isArray(items) || items.length === 0) {
     return {
       success: false,
@@ -310,7 +336,8 @@ export async function createAttendancesBulk(
 export async function deleteAttendance(
   id: string,
 ): Promise<{ success: boolean }> {
-  if (!id.trim()) {
+  const authorized = await canCurrentUserManageAttendances();
+  if (!authorized || !id.trim()) {
     return { success: false };
   }
 

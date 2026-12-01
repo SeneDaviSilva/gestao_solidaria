@@ -3,6 +3,7 @@ import { DashboardInteractive } from "@/components/DashboardInteractive";
 import { getAttendances } from "@/services/attendances";
 import { getBeneficiaries } from "@/services/beneficiaries";
 import { getSupportTypes } from "@/services/supportTypes";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 
 export default function DashboardPage() {
   return (
@@ -17,11 +18,13 @@ export default function DashboardPage() {
 }
 
 async function DashboardContent() {
-  const [beneficiaries, attendances, supportTypes] = await Promise.all([
-    getBeneficiaries(),
-    getAttendances(),
-    getSupportTypes(),
-  ]);
+  const [beneficiaries, attendances, supportTypes, canManageAttendances] =
+    await Promise.all([
+      getBeneficiaries(),
+      getAttendances(),
+      getSupportTypes(),
+      canCurrentUserManageAttendances(),
+    ]);
 
   const dashboardAttendances = attendances
     .slice()
@@ -46,6 +49,7 @@ async function DashboardContent() {
         category: beneficiary.category,
         created_at: beneficiary.created_at,
       }))}
+      canManageAttendances={canManageAttendances}
       supportTypes={supportTypes}
     />
   );

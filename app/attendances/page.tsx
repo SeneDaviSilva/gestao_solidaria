@@ -1,6 +1,8 @@
+import { redirect } from "next/navigation";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 import { Suspense } from "react";
 import { AddAttendanceDialog } from "@/components/AddAttendanceDialog";
-import { AttendanceDetailsCell } from "@/components/AttendanceDetailsCell";
+import { AttendanceDetailsCell  } from "@/components/AttendanceDetailsCell";
 import { BulkAttendancesDialog } from "@/components/BulkAttendancesDialog";
 import { DeleteRecordButton } from "@/components/DeleteRecordButton";
 import { EditAttendanceDialog } from "@/components/EditAttendanceDialog";
@@ -8,6 +10,7 @@ import { ExportExcelButton } from "@/components/ExportExcelButton";
 import { SortControls } from "@/components/SortControls";
 import { SortableHeader } from "@/components/SortableHeader";
 import { TableFilters } from "@/components/ui/TableFilters";
+
 import {
   Card,
   CardContent,
@@ -53,6 +56,10 @@ export default function AttendancesPage({ searchParams }: PageProps) {
 }
 
 async function AttendanceContent({ searchParams }: PageProps) {
+  const authorized = await canCurrentUserManageAttendances();
+  if (!authorized) {
+    redirect("/");
+  }
   const resolvedParams = await searchParams;
   const query =
     typeof resolvedParams.q === "string" ? resolvedParams.q : undefined;

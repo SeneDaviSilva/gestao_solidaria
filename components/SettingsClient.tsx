@@ -856,6 +856,35 @@ export function SettingsClient({
             </ul>
           </div>
 
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold">
+4. Atribuição de Valores nos Atendimentos
+            </h3>
+            <ul className="list-disc space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
+              <li>
+                Ao registrar ou editar um atendimento, preencha o campo opcional{" "}
+                <strong>Valor Doado / Estimado</strong> em Reais (<code>R$</code>)
+                para contabilizar recursos financeiros ou o valor estimado dos
+                itens entregues.
+              </li>
+              <li>
+                Na importação em massa, inclua o valor como 4ª coluna opcional no
+                formato{" "}
+                <code className="mx-1 rounded bg-zinc-100 px-1.5 py-0.5 dark:bg-zinc-800">
+                  Assistido | Tipo de Apoio | Observação | Valor
+                </code>
+                .
+              </li>
+              <li>
+                Os valores lançados alimentam automaticamente o indicador{" "}
+                <strong>Valor Registrado</strong>, o gráfico{" "}
+                <strong>Valores por Tipo de Apoio</strong> no Dashboard e a
+                linha de <strong>TOTAL GERAL</strong> nas planilhas{" "}
+                <code>.xlsx</code> exportadas.
+              </li>
+            </ul>
+          </div>
+
           <div className="space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800">
             <div>
               <h3 className="font-medium">Contato para Dúvidas / Suporte Técnico</h3>

@@ -69,13 +69,15 @@ function beneficiaryName(attendance: Attendance) {
 }
 
 export function DashboardInteractive({
-  beneficiaries,
   attendances,
+  beneficiaries,
   supportTypes,
+  canManageAttendances = false,
 }: {
-  beneficiaries: Beneficiary[];
   attendances: Attendance[];
+  beneficiaries: Beneficiary[];
   supportTypes: SupportType[];
+  canManageAttendances?: boolean;
 }) {
   const [period, setPeriod] = useState<Period>("30");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
@@ -237,14 +239,16 @@ export function DashboardInteractive({
         </div>
         <div className="flex flex-wrap gap-2">
           <AddBeneficiaryDialog supportTypes={supportTypes} />
-          <AddAttendanceDialog
-            beneficiaries={beneficiaries.map(({ id, name, category }) => ({
-              id,
-              name,
-              category,
-            }))}
-            supportTypes={supportTypes}
-          />
+          {canManageAttendances && (
+  <AddAttendanceDialog
+    beneficiaries={beneficiaries.map(({ id, name, category }) => ({
+      id,
+      name,
+      category,
+    }))}
+    supportTypes={supportTypes}
+  />
+)}
         </div>
       </div>
 
