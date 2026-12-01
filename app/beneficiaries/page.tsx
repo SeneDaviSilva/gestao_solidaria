@@ -21,11 +21,11 @@ import { ExportExcelButton } from "@/components/ExportExcelButton";
 import { SortControls } from "@/components/SortControls";
 import { SortableHeader } from "@/components/SortableHeader";
 import { TableFilters } from "@/components/ui/TableFilters";
-import { getBeneficiaries } from "@/services/beneficiaries";
+import { deleteBeneficiary, getBeneficiaries } from "@/services/beneficiaries";
 import { getOrganizationSettings } from "@/services/settings";
 import { getSupportTypes } from "@/services/supportTypes";
-import { deleteBeneficiary } from "@/services/beneficiaries";
 import { resolveSortBy, resolveSortOrder } from "@/utils/sorting";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 
 type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -48,11 +48,13 @@ export default function BeneficiariesPage({ searchParams }: PageProps) {
 }
 
 async function BeneficiaryContent({ searchParams }: PageProps) {
-  const [resolvedParams, supportTypes, orgSettings] = await Promise.all([
-    searchParams,
-    getSupportTypes(),
-    getOrganizationSettings(),
-  ]);
+  const [resolvedParams, supportTypes, orgSettings, canManage] =
+    await Promise.all([
+      searchParams,
+      getSupportTypes(),
+      getOrganizationSettings(),
+      canCurrentUserManageAttendances(),
+    ]);
   const query =
     typeof resolvedParams.q === "string" ? resolvedParams.q : undefined;
   const sortBy = resolveSortBy(
@@ -96,11 +98,15 @@ async function BeneficiaryContent({ searchParams }: PageProps) {
             orgSettings={orgSettings}
             sheetName="Assistidos"
           />
-          <BulkBeneficiariesDialog
-            beneficiaries={allBeneficiaries}
-            supportTypes={supportTypes}
-          />
-          <AddBeneficiaryDialog supportTypes={supportTypes} />
+          {canManage && (
+            <>
+              <BulkBeneficiariesDialog
+                beneficiaries={allBeneficiaries}
+                supportTypes={supportTypes}
+              />
+              <AddBeneficiaryDialog supportTypes={supportTypes} />
+            </>
+          )}
         </div>
       </div>
 
@@ -117,6 +123,7 @@ async function BeneficiaryContent({ searchParams }: PageProps) {
       </div>
       <BeneficiaryList
         beneficiaries={beneficiaries}
+        canManage={canManage}
         supportTypes={supportTypes}
       />
     </div>
@@ -125,9 +132,11 @@ async function BeneficiaryContent({ searchParams }: PageProps) {
 
 function BeneficiaryList({
   beneficiaries,
+  canManage,
   supportTypes,
 }: {
   beneficiaries: Awaited<ReturnType<typeof getBeneficiaries>>;
+  canManage: boolean;
   supportTypes: Awaited<ReturnType<typeof getSupportTypes>>;
 }) {
   return (
@@ -152,7 +161,9 @@ function BeneficiaryList({
                 >
                   Data de Cadastro
                 </SortableHeader>
-                <TableHead className="text-right">Ações</TableHead>
+                {canManage && (
+                  <TableHead className="text-right">Ações</TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -171,31 +182,33 @@ function BeneficiaryList({
                       por {person.created_by_name || "Sistema"}
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <EditBeneficiaryDialog
-                        beneficiary={{
-                          id: person.id,
-                          name: person.name,
-                          contact: person.contact,
-                          category: person.category || "",
-                        }}
-                        supportTypes={supportTypes}
-                      />
-                      <DeleteRecordButton
-                        confirmMessage="Tem certeza de que deseja enviar este assistido e os atendimentos vinculados para a lixeira?"
-                        id={person.id}
-                        onDelete={deleteBeneficiary}
-                      />
-                    </div>
-                  </TableCell>
+                  {canManage && (
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <EditBeneficiaryDialog
+                          beneficiary={{
+                            id: person.id,
+                            name: person.name,
+                            contact: person.contact,
+                            category: person.category || "",
+                          }}
+                          supportTypes={supportTypes}
+                        />
+                        <DeleteRecordButton
+                          confirmMessage="Tem certeza de que deseja enviar este assistido e os atendimentos vinculados para a lixeira?"
+                          id={person.id}
+                          onDelete={deleteBeneficiary}
+                        />
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
               {beneficiaries.length === 0 && (
                 <TableRow>
                   <TableCell
                     className="py-8 text-center text-zinc-500 dark:text-zinc-400"
-                    colSpan={5}
+                    colSpan={canManage ? 5 : 4}
                   >
                     Nenhum assistido encontrado.
                   </TableCell>

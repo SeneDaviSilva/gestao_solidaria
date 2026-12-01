@@ -18,6 +18,14 @@ import { toast } from "sonner";
 import { LogoutButton } from "@/components/LogoutButton";
 import { createClient } from "@/utils/supabase/client";
 
+type OrgRole = "admin" | "operator" | "viewer";
+
+const ROLE_LABELS: Record<OrgRole, string> = {
+  admin: "Administrador",
+  operator: "Operador",
+  viewer: "Visualizador",
+};
+
 const navigation = [
   { href: "/", label: "Dashboard", Icon: LayoutDashboard },
   { href: "/beneficiaries", label: "Assistidos", Icon: Users },
@@ -31,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentUserLabel, setCurrentUserLabel] = useState("");
   const [orgName, setOrgName] = useState("");
-  const [canManageAttendances, setCanManageAttendances] = useState(false);
+  const [userRole, setUserRole] = useState<OrgRole | null>(null);
   const activeUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -50,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     async function loadMembershipContext(userId?: string) {
       if (!userId) {
-        setCanManageAttendances(false);
+        setUserRole(null);
         setOrgName("");
         return;
       }
@@ -65,13 +73,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .maybeSingle();
 
       if (error || !data) {
-        setCanManageAttendances(false);
+        setUserRole(null);
         setOrgName("");
         return;
       }
 
-      setCanManageAttendances(
-        data.role === "admin" || data.role === "operator",
+      const role = data.role as OrgRole;
+      setUserRole(
+        role === "admin" || role === "operator" || role === "viewer"
+          ? role
+          : null,
       );
 
       const orgRelation = Array.isArray(data.organizations)
@@ -121,6 +132,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
+  const canManageAttendances =
+    userRole === "admin" || userRole === "operator";
+
   const visibleNavigation = navigation.filter(
     (item) => item.href !== "/attendances" || canManageAttendances,
   );
@@ -162,7 +176,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {currentUserLabel && (
             <div className="flex items-center gap-3 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300">
               <UserCircle className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
-              <span className="truncate">{currentUserLabel}</span>
+              <div className="min-w-0">
+                <span className="block truncate">{currentUserLabel}</span>
+                {userRole && (
+                  <span className="block text-xs text-zinc-400 dark:text-zinc-500">
+                    {ROLE_LABELS[userRole]}
+                  </span>
+                )}
+              </div>
             </div>
           )}
           <TrashLink active={pathname === "/trash"} />
@@ -222,7 +243,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {currentUserLabel && (
                 <div className="flex items-center gap-3 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300">
                   <UserCircle className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
-                  <span className="truncate">{currentUserLabel}</span>
+                  <div className="min-w-0">
+                    <span className="block truncate">{currentUserLabel}</span>
+                    {userRole && (
+                      <span className="block text-xs text-zinc-400 dark:text-zinc-500">
+                        {ROLE_LABELS[userRole]}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
               <TrashLink

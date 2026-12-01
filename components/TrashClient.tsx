@@ -29,7 +29,13 @@ function formatDeletedAt(value: string) {
     : date.toLocaleString("pt-BR");
 }
 
-export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
+export function TrashClient({
+  initialTrash,
+  canManage = true,
+}: {
+  initialTrash: TrashItems;
+  canManage?: boolean;
+}) {
   const router = useRouter();
   const total =
     initialTrash.beneficiaries.length +
@@ -55,7 +61,11 @@ export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
     type: "beneficiary" | "attendance" | "support_type",
     id: string,
   ) {
-    if (!window.confirm("Excluir este item definitivamente? Esta ação não pode ser desfeita.")) {
+    if (
+      !window.confirm(
+        "Excluir este item definitivamente? Esta ação não pode ser desfeita.",
+      )
+    ) {
       return;
     }
     const result = await permanentDeleteTrashItem(type, id);
@@ -95,17 +105,20 @@ export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
           <h1 className="text-2xl font-semibold tracking-tight">Lixeira</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {total} {total === 1 ? "item" : "itens"} na lixeira
+            {!canManage && " · Modo visualização"}
           </p>
         </div>
-        <Button
-          className="bg-red-600 text-white hover:bg-red-700"
-          disabled={total === 0}
-          onClick={() => void clearTrash()}
-          type="button"
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          Esvaziar Lixeira
-        </Button>
+        {canManage && (
+          <Button
+            className="bg-red-600 text-white hover:bg-red-700"
+            disabled={total === 0}
+            onClick={() => void clearTrash()}
+            type="button"
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Esvaziar Lixeira
+          </Button>
+        )}
       </div>
 
       <TrashSection
@@ -114,27 +127,29 @@ export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
         renderItem={(item: TrashBeneficiary) => (
           <TrashItemCard
             actions={
-              <>
-                <Button
-                  onClick={() => void restore("beneficiary", item.id)}
-                  size="sm"
-                  variant="outline"
-                >
-                  <RotateCcw className="mr-1.5 h-4 w-4" />
-                  Restaurar
-                </Button>
-                <Button
-                  className="text-red-600"
-                  onClick={() =>
-                    void permanentDelete("beneficiary", item.id)
-                  }
-                  size="sm"
-                  variant="ghost"
-                >
-                  <X className="mr-1.5 h-4 w-4" />
-                  Excluir de vez
-                </Button>
-              </>
+              canManage ? (
+                <>
+                  <Button
+                    onClick={() => void restore("beneficiary", item.id)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <RotateCcw className="mr-1.5 h-4 w-4" />
+                    Restaurar
+                  </Button>
+                  <Button
+                    className="text-red-600"
+                    onClick={() =>
+                      void permanentDelete("beneficiary", item.id)
+                    }
+                    size="sm"
+                    variant="ghost"
+                  >
+                    <X className="mr-1.5 h-4 w-4" />
+                    Excluir de vez
+                  </Button>
+                </>
+              ) : undefined
             }
             deletedAt={item.deleted_at}
             key={item.id}
@@ -154,25 +169,29 @@ export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
           return (
             <TrashItemCard
               actions={
-                <>
-                  <Button
-                    onClick={() => void restore("attendance", item.id)}
-                    size="sm"
-                    variant="outline"
-                  >
-                    <RotateCcw className="mr-1.5 h-4 w-4" />
-                    Restaurar
-                  </Button>
-                  <Button
-                    className="text-red-600"
-                    onClick={() => void permanentDelete("attendance", item.id)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <X className="mr-1.5 h-4 w-4" />
-                    Excluir de vez
-                  </Button>
-                </>
+                canManage ? (
+                  <>
+                    <Button
+                      onClick={() => void restore("attendance", item.id)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <RotateCcw className="mr-1.5 h-4 w-4" />
+                      Restaurar
+                    </Button>
+                    <Button
+                      className="text-red-600"
+                      onClick={() =>
+                        void permanentDelete("attendance", item.id)
+                      }
+                      size="sm"
+                      variant="ghost"
+                    >
+                      <X className="mr-1.5 h-4 w-4" />
+                      Excluir de vez
+                    </Button>
+                  </>
+                ) : undefined
               }
               deletedAt={item.deleted_at}
               key={item.id}
@@ -189,25 +208,29 @@ export function TrashClient({ initialTrash }: { initialTrash: TrashItems }) {
         renderItem={(item: TrashSupportType) => (
           <TrashItemCard
             actions={
-              <>
-                <Button
-                  onClick={() => void restore("support_type", item.id)}
-                  size="sm"
-                  variant="outline"
-                >
-                  <RotateCcw className="mr-1.5 h-4 w-4" />
-                  Restaurar
-                </Button>
-                <Button
-                  className="text-red-600"
-                  onClick={() => void permanentDelete("support_type", item.id)}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <X className="mr-1.5 h-4 w-4" />
-                  Excluir de vez
-                </Button>
-              </>
+              canManage ? (
+                <>
+                  <Button
+                    onClick={() => void restore("support_type", item.id)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <RotateCcw className="mr-1.5 h-4 w-4" />
+                    Restaurar
+                  </Button>
+                  <Button
+                    className="text-red-600"
+                    onClick={() =>
+                      void permanentDelete("support_type", item.id)
+                    }
+                    size="sm"
+                    variant="ghost"
+                  >
+                    <X className="mr-1.5 h-4 w-4" />
+                    Excluir de vez
+                  </Button>
+                </>
+              ) : undefined
             }
             deletedAt={item.deleted_at}
             key={item.id}
@@ -256,7 +279,7 @@ function TrashItemCard({
   title: string;
   subtitle: string;
   deletedAt: string;
-  actions: React.ReactNode;
+  actions?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-zinc-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
@@ -267,7 +290,7 @@ function TrashItemCard({
           Excluído em {formatDeletedAt(deletedAt)}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">{actions}</div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }

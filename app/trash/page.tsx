@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { TrashClient } from "@/components/TrashClient";
 import { getTrashItems } from "@/services/trash";
+import { canCurrentUserManageAttendances } from "@/utils/supabase/permissions";
 
 export default function TrashPage() {
   return (
@@ -15,6 +16,9 @@ export default function TrashPage() {
 }
 
 async function TrashContent() {
-  const trashItems = await getTrashItems();
-  return <TrashClient initialTrash={trashItems} />;
+  const [trashItems, canManage] = await Promise.all([
+    getTrashItems(),
+    canCurrentUserManageAttendances(),
+  ]);
+  return <TrashClient canManage={canManage} initialTrash={trashItems} />;
 }
