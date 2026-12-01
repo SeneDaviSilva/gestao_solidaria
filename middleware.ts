@@ -35,10 +35,10 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   const isLoginPage = pathname.startsWith('/login')
-  const isPublicRoute =
-    isLoginPage ||
-    pathname.startsWith('/reset-password') ||
-    pathname.startsWith('/auth/callback')
+  const isOnboardingPage = pathname.startsWith('/onboarding')
+  const isResetPasswordPage = pathname.startsWith('/reset-password')
+  const isAuthCallback = pathname.startsWith('/auth/callback')
+  const isPublicRoute = isLoginPage || isResetPasswordPage || isAuthCallback
 
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone()
@@ -46,10 +46,29 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  if (user && isLoginPage) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/'
-    return NextResponse.redirect(url)
+  if (user) {
+    await supabase.rpc('link_current_user_membership')
+
+    const { data: membership } = await supabase
+      .from('organization_members')
+      .select('organization_id')
+      .eq('user_id', user.id)
+      .limit(1)
+      .maybeSingle()
+
+    const hasOrganization = Boolean(membership?.organization_id)
+
+    if (!hasOrganization && !isOnboardingPage && !isResetPasswordPage && !isAuthCallback) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/onboarding'
+      return NextResponse.redirect(url)
+    }
+
+    if (hasOrganization && (isLoginPage || isOnboardingPage)) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/'
+      return NextResponse.redirect(url)
+    }
   }
 
   return supabaseResponse

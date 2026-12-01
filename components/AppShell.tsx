@@ -30,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentUserLabel, setCurrentUserLabel] = useState("");
+  const [orgName, setOrgName] = useState("");
   const [canManageAttendances, setCanManageAttendances] = useState(false);
   const activeUserIdRef = useRef<string | null>(null);
 
@@ -47,20 +48,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return fullName || user.email || "Usuário não identificado";
     }
 
-    async function checkAttendancePermission(email?: string) {
-      const normalizedEmail = email?.trim().toLowerCase();
-      if (!normalizedEmail) {
+    async function loadMembershipContext(userId?: string) {
+      if (!userId) {
         setCanManageAttendances(false);
+        setOrgName("");
         return;
       }
 
+      await supabase.rpc("link_current_user_membership");
+
       const { data, error } = await supabase
-        .from("attendance_authorized_emails")
-        .select("id")
-        .eq("email", normalizedEmail)
+        .from("organization_members")
+        .select("role, organizations(org_name)")
+        .eq("user_id", userId)
+        .limit(1)
         .maybeSingle();
 
-      setCanManageAttendances(Boolean(data && !error));
+      if (error || !data) {
+        setCanManageAttendances(false);
+        setOrgName("");
+        return;
+      }
+
+      setCanManageAttendances(
+        data.role === "admin" || data.role === "operator",
+      );
+
+      const orgRelation = Array.isArray(data.organizations)
+        ? data.organizations[0]
+        : data.organizations;
+      setOrgName(orgRelation?.org_name?.trim() || "");
     }
 
     async function loadCurrentUser() {
@@ -69,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } = await supabase.auth.getUser();
       activeUserIdRef.current = user?.id ?? null;
       setCurrentUserLabel(user ? getUserLabel(user) : "");
-      await checkAttendancePermission(user?.email);
+      await loadMembershipContext(user?.id);
     }
 
     void loadCurrentUser();
@@ -95,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       activeUserIdRef.current = nextUserId;
       setCurrentUserLabel(user ? getUserLabel(user) : "");
-      void checkAttendancePermission(user?.email);
+      void loadMembershipContext(user?.id);
       router.refresh();
     });
 
@@ -108,17 +125,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (item) => item.href !== "/attendances" || canManageAttendances,
   );
 
-  if (pathname === "/login") {
+  if (
+    pathname === "/login" ||
+    pathname.startsWith("/onboarding") ||
+    pathname.startsWith("/reset-password")
+  ) {
     return <>{children}</>;
   }
 
   return (
     <div className="min-h-screen">
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:flex">
-        <div className="flex h-16 items-center border-b border-zinc-100 px-6 dark:border-zinc-800">
+        <div className="flex min-h-16 flex-col justify-center border-b border-zinc-100 px-6 py-3 dark:border-zinc-800">
           <span className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
             Gestão Solidária
           </span>
+          {orgName && (
+            <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {orgName}
+            </span>
+          )}
         </div>
         <nav className="flex-1 space-y-1 p-4">
           {visibleNavigation.map(({ href, label, Icon }) => (
@@ -146,9 +172,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-zinc-200 bg-white px-4 dark:border-zinc-800 dark:bg-zinc-900 md:hidden">
-        <span className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-          Gestão Solidária
-        </span>
+        <div className="min-w-0">
+          <span className="block text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Gestão Solidária
+          </span>
+          {orgName && (
+            <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+              {orgName}
+            </span>
+          )}
+        </div>
         <button
           aria-expanded={menuOpen}
           aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
