@@ -6,6 +6,10 @@ import { ListPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createAttendancesBulk } from "@/services/attendances";
 import type { SupportType } from "@/services/supportTypes";
+import {
+  formatCentsToBRL,
+  parseFlexibleAmountToCents,
+} from "@/utils/currency";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,6 +31,7 @@ type ParsedAttendance = {
   beneficiaryId?: string;
   type: string;
   description: string;
+  amountCents: number;
   valid: boolean;
   status: string;
   warning?: string;
@@ -74,11 +79,13 @@ export function BulkAttendancesDialog({
         return [];
       }
 
-      const [rawName = "", rawType = "", ...descriptionParts] =
-        line.split("|");
-      const beneficiaryName = rawName.trim();
-      const requestedType = rawType.trim();
-      const description = descriptionParts.join("|").trim();
+      const parts = line.split("|");
+      const beneficiaryName = (parts[0] ?? "").trim();
+      const requestedType = (parts[1] ?? "").trim();
+      const description = (parts[2] ?? "").trim();
+      const rawAmount = parts.slice(3).join("|").trim();
+      const parsedAmount = parseFlexibleAmountToCents(rawAmount);
+
       const beneficiary = beneficiariesByName.get(
         normalizeValue(beneficiaryName),
       );
@@ -86,11 +93,14 @@ export function BulkAttendancesDialog({
         normalizeValue(requestedType),
       );
       const type = matchedType ?? fallbackType ?? "";
-      const valid = Boolean(beneficiary && type);
+      const hasValidAmount = parsedAmount !== null;
+      const valid = Boolean(beneficiary && type && hasValidAmount);
 
       let warning: string | undefined;
       if (!beneficiary) {
         warning = "Cadastre o assistido primeiro em Assistidos.";
+      } else if (!hasValidAmount) {
+        warning = "Valor inválido. Use ex: 150,00 ou deixe em branco.";
       } else if (!matchedType && fallbackType) {
         warning = `Tipo de apoio ajustado para ${fallbackType}.`;
       } else if (!type) {
@@ -104,12 +114,15 @@ export function BulkAttendancesDialog({
           beneficiaryId: beneficiary?.id,
           type,
           description,
+          amountCents: parsedAmount ?? 0,
           valid,
           status: !beneficiary
             ? "Não encontrado"
-            : valid
-              ? "Válida"
-              : "Tipo inválido",
+            : !hasValidAmount
+              ? "Valor inválido"
+              : valid
+                ? "Válida"
+                : "Tipo inválido",
           warning,
         },
       ];
@@ -133,6 +146,7 @@ export function BulkAttendancesDialog({
           beneficiary_id: record.beneficiaryId,
           type: record.type,
           description: record.description,
+          amount_cents: record.amountCents,
         })),
       );
 
@@ -172,7 +186,10 @@ export function BulkAttendancesDialog({
     >
       <DialogTrigger
         render={
-          <Button className="border-zinc-200 dark:border-zinc-700" variant="outline">
+          <Button
+            className="border-zinc-200 dark:border-zinc-700"
+            variant="outline"
+          >
             <ListPlus className="mr-2 h-4 w-4" />
             Cadastrar em Massa
           </Button>
@@ -183,7 +200,7 @@ export function BulkAttendancesDialog({
           <DialogTitle>Importar Atendimentos em Massa</DialogTitle>
           <DialogDescription>
             Uma linha por atendimento: Nome do Assistido | Tipo de Apoio |
-            Observação (opcional).
+            Observação (opcional) | Valor (opcional).
           </DialogDescription>
         </DialogHeader>
 
@@ -192,7 +209,7 @@ export function BulkAttendancesDialog({
           className="min-h-36 w-full resize-y rounded-md border border-zinc-200 bg-background p-3 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-zinc-700"
           onChange={(event) => setText(event.target.value)}
           placeholder={
-            "Maria da Silva | Cesta Básica | Entrega mutirão sábado"
+            "Maria da Silva | Cesta Básica | Entrega mutirão sábado | 150,00\nJoão Souza | Orientação Social | Encaminhamento CRAS"
           }
           value={text}
         />
@@ -206,13 +223,14 @@ export function BulkAttendancesDialog({
         </div>
 
         <div className="max-h-64 overflow-auto rounded-md border border-zinc-200 dark:border-zinc-800">
-          <table className="w-full min-w-[640px] text-left text-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="sticky top-0 bg-zinc-100 dark:bg-zinc-800">
               <tr>
                 <th className="p-2">Status</th>
                 <th className="p-2">Assistido</th>
                 <th className="p-2">Tipo de Apoio</th>
                 <th className="p-2">Observação</th>
+                <th className="p-2 text-right">Valor</th>
               </tr>
             </thead>
             <tbody>
@@ -238,13 +256,18 @@ export function BulkAttendancesDialog({
                   <td className="p-2">{record.beneficiaryName || "—"}</td>
                   <td className="p-2">{record.type || "—"}</td>
                   <td className="p-2">{record.description || "—"}</td>
+                  <td className="p-2 text-right font-mono">
+                    {record.amountCents > 0
+                      ? formatCentsToBRL(record.amountCents)
+                      : "—"}
+                  </td>
                 </tr>
               ))}
               {preview.length === 0 && (
                 <tr>
                   <td
                     className="p-4 text-center text-zinc-500 dark:text-zinc-400"
-                    colSpan={4}
+                    colSpan={5}
                   >
                     As linhas importadas aparecerão aqui.
                   </td>

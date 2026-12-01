@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { HeartHandshake, Users, TrendingUp, Scale } from "lucide-react";
+import {
+  CircleDollarSign,
+  HeartHandshake,
+  Scale,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import { AddBeneficiaryDialog } from "@/components/AddBeneficiaryDialog";
 import { AddAttendanceDialog } from "@/components/AddAttendanceDialog";
 import { AttendanceDetailsCell } from "@/components/AttendanceDetailsCell";
@@ -21,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatCentsToBRL } from "@/utils/currency";
 
 type Beneficiary = {
   id: string;
@@ -31,6 +38,7 @@ type Beneficiary = {
 type Attendance = {
   id: string;
   type: string;
+  amount_cents: number;
   date: string;
   created_at: string;
   description: string | null;
@@ -41,6 +49,17 @@ type Attendance = {
 type SupportType = { id: string; name: string };
 
 type Period = "7" | "30" | "year" | "all";
+
+const DONUT_COLORS = [
+  "#10b981", // emerald-500
+  "#3b82f6", // blue-500
+  "#f59e0b", // amber-500
+  "#8b5cf6", // violet-500
+  "#f43f5e", // rose-500
+  "#06b6d4", // cyan-500
+  "#f97316", // orange-500
+  "#14b8a6", // teal-500
+];
 
 function beneficiaryName(attendance: Attendance) {
   return Array.isArray(attendance.beneficiaries)
@@ -59,6 +78,7 @@ export function DashboardInteractive({
 }) {
   const [period, setPeriod] = useState<Period>("30");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [hoveredDonutType, setHoveredDonutType] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   const periodAttendances = useMemo(() => {
@@ -105,6 +125,49 @@ export function DashboardInteractive({
       .sort((a, b) => b.count - a.count);
   }, [periodAttendances]);
 
+  const amountByType = useMemo(() => {
+    const totals = new Map<string, { amountCents: number; count: number }>();
+    periodAttendances.forEach((attendance) => {
+      const cents = attendance.amount_cents || 0;
+      if (cents <= 0) return;
+      const current = totals.get(attendance.type) ?? {
+        amountCents: 0,
+        count: 0,
+      };
+      totals.set(attendance.type, {
+        amountCents: current.amountCents + cents,
+        count: current.count + 1,
+      });
+    });
+
+    return [...totals.entries()]
+      .map(([name, info], index) => ({
+        name,
+        amountCents: info.amountCents,
+        count: info.count,
+        color: DONUT_COLORS[index % DONUT_COLORS.length],
+      }))
+      .sort((a, b) => b.amountCents - a.amountCents);
+  }, [periodAttendances]);
+
+  const periodAmountCents = useMemo(
+    () =>
+      periodAttendances.reduce(
+        (sum, attendance) => sum + (attendance.amount_cents || 0),
+        0,
+      ),
+    [periodAttendances],
+  );
+
+  const totalAmountCents = useMemo(
+    () =>
+      attendances.reduce(
+        (sum, attendance) => sum + (attendance.amount_cents || 0),
+        0,
+      ),
+    [attendances],
+  );
+
   const mostDemanded = typeCounts[0]?.name || "Sem dados";
   const maxTypeCount = typeCounts[0]?.count || 0;
   const average =
@@ -126,6 +189,34 @@ export function DashboardInteractive({
       })
       .slice(0, 15);
   }, [periodAttendances, search, typeFilter]);
+
+  const activeDonutSlice =
+    amountByType.find((item) => item.name === hoveredDonutType) ??
+    amountByType.find((item) => item.name === typeFilter) ??
+    null;
+
+  const donutRadius = 70;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+
+  const donutSegments = useMemo(() => {
+    if (periodAmountCents <= 0) return [];
+    let accumulatedOffset = 0;
+
+    return amountByType.map((slice) => {
+      const fraction = slice.amountCents / periodAmountCents;
+      const rawLength = fraction * donutCircumference;
+      const gap = amountByType.length > 1 && rawLength > 6 ? 2.5 : 0;
+      const dashLength = Math.max(rawLength - gap, 1);
+      const segment = {
+        ...slice,
+        percentage: fraction * 100,
+        dashArray: `${dashLength} ${donutCircumference}`,
+        dashOffset: -accumulatedOffset,
+      };
+      accumulatedOffset += rawLength;
+      return segment;
+    });
+  }, [amountByType, donutCircumference, periodAmountCents]);
 
   const periodOptions: { value: Period; label: string }[] = [
     { value: "7", label: "Últimos 7 dias" },
@@ -169,7 +260,7 @@ export function DashboardInteractive({
         ))}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
           icon={<Users className="h-4 w-4" />}
           label="Total de Assistidos"
@@ -178,7 +269,18 @@ export function DashboardInteractive({
         <KpiCard
           icon={<HeartHandshake className="h-4 w-4" />}
           label="Atendimentos Realizados"
-          value={`${periodAttendances.length} no período / ${attendances.length} total`}
+          subtitle={`${attendances.length} no total geral`}
+          value={periodAttendances.length}
+        />
+        <KpiCard
+          icon={<CircleDollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+          label="Valor Registrado"
+          subtitle={`Total geral: ${formatCentsToBRL(totalAmountCents)}`}
+          value={
+            <span className="text-emerald-700 dark:text-emerald-400">
+              {formatCentsToBRL(periodAmountCents)}
+            </span>
+          }
         />
         <KpiCard
           icon={<TrendingUp className="h-4 w-4" />}
@@ -192,49 +294,195 @@ export function DashboardInteractive({
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Distribuição por Tipo de Apoio</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {typeCounts.length === 0 ? (
-            <p className="text-sm text-zinc-500">Nenhum atendimento no período.</p>
-          ) : (
-            typeCounts.map(({ name, count }) => {
-              const percentage =
-                periodAttendances.length > 0
-                  ? (count / periodAttendances.length) * 100
-                  : 0;
-              const active = typeFilter === name;
-              return (
-                <button
-                  className={`w-full rounded-md p-2 text-left transition-colors ${
-                    active
-                      ? "bg-zinc-100 ring-1 ring-zinc-900 dark:bg-zinc-800 dark:ring-zinc-100"
-                      : "hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
-                  }`}
-                  key={name}
-                  onClick={() => setTypeFilter(active ? null : name)}
-                  type="button"
-                >
-                  <div className="mb-1 flex justify-between gap-2 text-sm">
-                    <span className="font-medium">{name}</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      {count} · {percentage.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                    <div
-                      className="h-full rounded-full bg-zinc-900 dark:bg-zinc-100"
-                      style={{ width: `${(count / maxTypeCount) * 100}%` }}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              Valores por Tipo de Apoio
+            </CardTitle>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Clique em uma categoria para filtrar os atendimentos abaixo.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {donutSegments.length === 0 ? (
+              <div className="flex min-h-56 flex-col items-center justify-center rounded-lg border border-dashed border-zinc-200 p-6 text-center dark:border-zinc-800">
+                <CircleDollarSign className="mb-2 h-8 w-8 text-zinc-400" />
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Nenhum valor registrado neste período
+                </p>
+                <p className="mt-1 max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
+                  Ao registrar ou editar um atendimento, preencha o campo
+                  opcional de valor para visualizar a distribuição aqui.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+                <div className="relative h-48 w-48 shrink-0">
+                  <svg
+                    aria-label="Gráfico Donut de valores por tipo de apoio"
+                    className="h-full w-full -rotate-90 transform"
+                    viewBox="0 0 200 200"
+                  >
+                    <circle
+                      className="stroke-zinc-100 dark:stroke-zinc-800"
+                      cx="100"
+                      cy="100"
+                      fill="transparent"
+                      r={donutRadius}
+                      strokeWidth="26"
                     />
+                    {donutSegments.map((segment) => {
+                      const isDimmed =
+                        (hoveredDonutType &&
+                          hoveredDonutType !== segment.name) ||
+                        (!hoveredDonutType &&
+                          typeFilter &&
+                          typeFilter !== segment.name);
+
+                      return (
+                        <circle
+                          className="cursor-pointer transition-opacity duration-200"
+                          cx="100"
+                          cy="100"
+                          fill="transparent"
+                          key={segment.name}
+                          onClick={() =>
+                            setTypeFilter(
+                              typeFilter === segment.name ? null : segment.name,
+                            )
+                          }
+                          onMouseEnter={() => setHoveredDonutType(segment.name)}
+                          onMouseLeave={() => setHoveredDonutType(null)}
+                          r={donutRadius}
+                          stroke={segment.color}
+                          strokeDasharray={segment.dashArray}
+                          strokeDashoffset={segment.dashOffset}
+                          strokeWidth="26"
+                          style={{ opacity: isDimmed ? 0.35 : 1 }}
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                    <span className="line-clamp-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {activeDonutSlice ? activeDonutSlice.name : "Total no período"}
+                    </span>
+                    <span className="mt-0.5 text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                      {formatCentsToBRL(
+                        activeDonutSlice
+                          ? activeDonutSlice.amountCents
+                          : periodAmountCents,
+                      )}
+                    </span>
+                    {activeDonutSlice && (
+                      <span className="mt-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        {(
+                          (activeDonutSlice.amountCents / periodAmountCents) *
+                          100
+                        ).toFixed(1)}
+                        %
+                      </span>
+                    )}
                   </div>
-                </button>
-              );
-            })
-          )}
-        </CardContent>
-      </Card>
+                </div>
+
+                <div className="w-full flex-1 space-y-2">
+                  {donutSegments.map((segment) => {
+                    const active = typeFilter === segment.name;
+                    return (
+                      <button
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
+                          active
+                            ? "bg-zinc-100 ring-1 ring-zinc-900 dark:bg-zinc-800 dark:ring-zinc-100"
+                            : "hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                        }`}
+                        key={segment.name}
+                        onClick={() =>
+                          setTypeFilter(active ? null : segment.name)
+                        }
+                        onMouseEnter={() => setHoveredDonutType(segment.name)}
+                        onMouseLeave={() => setHoveredDonutType(null)}
+                        type="button"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: segment.color }}
+                          />
+                          <span className="truncate font-medium">
+                            {segment.name}
+                          </span>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                            {formatCentsToBRL(segment.amountCents)}
+                          </span>
+                          <span className="ml-1.5 text-zinc-500 dark:text-zinc-400">
+                            ({segment.percentage.toFixed(0)}%)
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              Quantidade por Tipo de Apoio
+            </CardTitle>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Volume total de atendimentos realizados por categoria.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {typeCounts.length === 0 ? (
+              <p className="text-sm text-zinc-500">
+                Nenhum atendimento no período.
+              </p>
+            ) : (
+              typeCounts.map(({ name, count }) => {
+                const percentage =
+                  periodAttendances.length > 0
+                    ? (count / periodAttendances.length) * 100
+                    : 0;
+                const active = typeFilter === name;
+                return (
+                  <button
+                    className={`w-full rounded-md p-2 text-left transition-colors ${
+                      active
+                        ? "bg-zinc-100 ring-1 ring-zinc-900 dark:bg-zinc-800 dark:ring-zinc-100"
+                        : "hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                    }`}
+                    key={name}
+                    onClick={() => setTypeFilter(active ? null : name)}
+                    type="button"
+                  >
+                    <div className="mb-1 flex justify-between gap-2 text-sm">
+                      <span className="font-medium">{name}</span>
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        {count} · {percentage.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                      <div
+                        className="h-full rounded-full bg-zinc-900 dark:bg-zinc-100"
+                        style={{ width: `${(count / maxTypeCount) * 100}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -270,14 +518,28 @@ export function DashboardInteractive({
                 <TableRow>
                   <TableHead>Assistido</TableHead>
                   <TableHead>Tipo de Apoio</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
                   <TableHead className="text-right">Data</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {recent.map((attendance) => (
                   <TableRow key={attendance.id}>
-                    <TableCell>{beneficiaryName(attendance) || "Não identificado"}</TableCell>
+                    <TableCell>
+                      {beneficiaryName(attendance) || "Não identificado"}
+                    </TableCell>
                     <TableCell>{attendance.type}</TableCell>
+                    <TableCell className="text-right font-mono text-sm">
+                      {attendance.amount_cents > 0 ? (
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                          {formatCentsToBRL(attendance.amount_cents)}
+                        </span>
+                      ) : (
+                        <span className="text-zinc-400 dark:text-zinc-500">
+                          —
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       {new Date(attendance.date).toLocaleDateString("pt-BR")}
                       {attendance.created_by_name && (
@@ -300,7 +562,10 @@ export function DashboardInteractive({
                 ))}
                 {recent.length === 0 && (
                   <TableRow>
-                    <TableCell className="py-6 text-center text-zinc-500" colSpan={3}>
+                    <TableCell
+                      className="py-6 text-center text-zinc-500"
+                      colSpan={4}
+                    >
                       Nenhum atendimento encontrado.
                     </TableCell>
                   </TableRow>
@@ -318,10 +583,12 @@ function KpiCard({
   icon,
   label,
   value,
+  subtitle,
 }: {
   icon: React.ReactNode;
   label: string;
   value: React.ReactNode;
+  subtitle?: string;
 }) {
   return (
     <Card>
@@ -333,6 +600,11 @@ function KpiCard({
       </CardHeader>
       <CardContent>
         <div className="text-xl font-semibold">{value}</div>
+        {subtitle && (
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            {subtitle}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

@@ -23,6 +23,10 @@ import {
 } from "@/components/ui/select";
 import { createAttendance } from "@/app/attendances/actions";
 import { createSupportType, type SupportType } from "@/services/supportTypes";
+import {
+  formatCurrencyInput,
+  parseCurrencyInputToCents,
+} from "@/utils/currency";
 import { sortSupportTypes } from "@/utils/supportTypes";
 
 type BeneficiaryOption = { id: string; name: string };
@@ -38,6 +42,7 @@ export function AddAttendanceDialog({
   const [loading, setLoading] = useState(false);
   const [selectedBeneficiaryId, setSelectedBeneficiaryId] = useState("");
   const [type, setType] = useState<string | null>(null);
+  const [amountInput, setAmountInput] = useState("");
   const [addedSupportTypes, setAddedSupportTypes] = useState<SupportType[]>([]);
   const [showNewTypeForm, setShowNewTypeForm] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
@@ -47,7 +52,8 @@ export function AddAttendanceDialog({
   const supportTypes = sortSupportTypes([
     ...initialSupportTypes,
     ...addedSupportTypes.filter(
-      ({ id }) => !initialSupportTypes.some((supportType) => supportType.id === id),
+      ({ id }) =>
+        !initialSupportTypes.some((supportType) => supportType.id === id),
     ),
   ]);
   const selectedBeneficiary = beneficiaries.find(
@@ -108,6 +114,7 @@ export function AddAttendanceDialog({
           typeof description === "string" && description.trim()
             ? description.trim()
             : null,
+        amount_cents: parseCurrencyInputToCents(amountInput),
       });
 
       if (!result.success) {
@@ -121,6 +128,7 @@ export function AddAttendanceDialog({
         description: "Entrega salva com sucesso.",
       });
       setSelectedBeneficiaryId("");
+      setAmountInput("");
       setOpen(false);
       router.refresh();
     } catch (error) {
@@ -141,6 +149,7 @@ export function AddAttendanceDialog({
         if (!nextOpen) {
           setSelectedBeneficiaryId("");
           setType(null);
+          setAmountInput("");
           setShowNewTypeForm(false);
           setNewTypeName("");
         }
@@ -249,6 +258,19 @@ export function AddAttendanceDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="amount">Valor Doado / Estimado (Opcional)</Label>
+            <Input
+              id="amount"
+              inputMode="numeric"
+              onChange={(event) =>
+                setAmountInput(formatCurrencyInput(event.target.value))
+              }
+              placeholder="R$ 0,00 (deixe em branco se não houver)"
+              value={amountInput}
+              className="border-zinc-200 dark:border-zinc-700"
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="description">Observações adicionais (Opcional)</Label>

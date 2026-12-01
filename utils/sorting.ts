@@ -1,4 +1,4 @@
-export type SortBy = "created_at" | "name" | "category" | "date";
+export type SortBy = "created_at" | "name" | "category" | "date" | "amount";
 export type SortOrder = "asc" | "desc";
 
 export function resolveSortBy(value: string | null | undefined): SortBy {
@@ -6,7 +6,8 @@ export function resolveSortBy(value: string | null | undefined): SortBy {
     value === "created_at" ||
     value === "name" ||
     value === "category" ||
-    value === "date"
+    value === "date" ||
+    value === "amount"
   ) {
     return value;
   }

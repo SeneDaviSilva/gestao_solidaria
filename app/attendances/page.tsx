@@ -29,6 +29,7 @@ import {
 import { getBeneficiaries } from "@/services/beneficiaries";
 import { getOrganizationSettings } from "@/services/settings";
 import { getSupportTypes } from "@/services/supportTypes";
+import { formatCentsToBRL } from "@/utils/currency";
 import { resolveSortBy, resolveSortOrder } from "@/utils/sorting";
 
 type PageProps = {
@@ -74,9 +75,16 @@ async function AttendanceContent({ searchParams }: PageProps) {
     id,
     name,
   }));
+
+  const totalAmountCents = attendances.reduce(
+    (sum, record) => sum + (record.amount_cents || 0),
+    0,
+  );
+
   const exportData = attendances.map((record) => ({
     Assistido: record.beneficiaries?.name || "Desconhecido",
     "Apoio Concedido": record.type,
+    "Valor (R$)": Number(((record.amount_cents || 0) / 100).toFixed(2)),
     Detalhes: record.description || "—",
     Data: new Date(record.date).toLocaleDateString("pt-BR"),
     "Registrado por": record.created_by_name || "Sistema",
@@ -96,14 +104,20 @@ async function AttendanceContent({ searchParams }: PageProps) {
             columns={[
               "Assistido",
               "Apoio Concedido",
+              "Valor (R$)",
               "Detalhes",
               "Data",
               "Registrado por",
             ]}
+            currencyColumns={["Valor (R$)"]}
             data={exportData}
             fileName="atendimentos"
             orgSettings={orgSettings}
             sheetName="Atendimentos"
+            summaryRow={{
+              Assistido: "TOTAL GERAL",
+              "Valor (R$)": Number((totalAmountCents / 100).toFixed(2)),
+            }}
           />
           <BulkAttendancesDialog
             beneficiaries={mappedBeneficiaries}
@@ -123,6 +137,7 @@ async function AttendanceContent({ searchParams }: PageProps) {
             { value: "created_at", label: "Ordem de Adição" },
             { value: "name", label: "Nome" },
             { value: "category", label: "Tipo de Apoio" },
+            { value: "amount", label: "Valor" },
             { value: "date", label: "Data" },
           ]}
         />
@@ -144,6 +159,9 @@ async function AttendanceContent({ searchParams }: PageProps) {
                     Apoio Concedido
                   </SortableHeader>
                   <TableHead>Detalhes</TableHead>
+                  <SortableHeader className="text-right" sortBy="amount">
+                    Valor
+                  </SortableHeader>
                   <SortableHeader className="text-right" sortBy="date">
                     Data
                   </SortableHeader>
@@ -168,6 +186,17 @@ async function AttendanceContent({ searchParams }: PageProps) {
                         type={record.type}
                       />
                     </TableCell>
+                    <TableCell className="text-right font-mono text-sm">
+                      {record.amount_cents > 0 ? (
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                          {formatCentsToBRL(record.amount_cents)}
+                        </span>
+                      ) : (
+                        <span className="text-zinc-400 dark:text-zinc-500">
+                          —
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       {new Date(record.date).toLocaleDateString("pt-BR")}
                       <div className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
@@ -182,6 +211,7 @@ async function AttendanceContent({ searchParams }: PageProps) {
                             beneficiary_id: record.beneficiary_id,
                             type: record.type,
                             description: record.description,
+                            amount_cents: record.amount_cents,
                           }}
                           beneficiaries={mappedBeneficiaries}
                           supportTypes={supportTypes}
@@ -199,7 +229,7 @@ async function AttendanceContent({ searchParams }: PageProps) {
                   <TableRow>
                     <TableCell
                       className="py-8 text-center text-zinc-500 dark:text-zinc-400"
-                      colSpan={5}
+                      colSpan={6}
                     >
                       Nenhum atendimento encontrado.
                     </TableCell>

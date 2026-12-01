@@ -6,10 +6,20 @@ import type { Attendance } from "@/utils/supabase/attendances";
 import { normalizeText } from "@/utils/normalizeText";
 import type { SortBy, SortOrder } from "@/utils/sorting";
 
-type AttendanceInput = Pick<
-  Attendance,
-  "beneficiary_id" | "type" | "description"
->;
+type AttendanceInput = {
+  beneficiary_id: string;
+  type: string;
+  description: string | null;
+  amount_cents?: number;
+};
+
+function normalizeAmountCents(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return 0;
+  }
+  return Math.round(numeric);
+}
 
 export async function getAttendances(
   searchQuery?: string,
@@ -21,7 +31,7 @@ export async function getAttendances(
   let request = supabase
     .from("attendances")
     .select(
-      "id, beneficiary_id, type, description, date, created_at, created_by_name, beneficiaries ( name )",
+      "id, beneficiary_id, type, description, amount_cents, date, created_at, created_by_name, beneficiaries ( name )",
     )
     .is("deleted_at", null);
 
@@ -44,6 +54,7 @@ export async function getAttendances(
 
     return {
       ...record,
+      amount_cents: normalizeAmountCents(record.amount_cents),
       beneficiaries: beneficiary ? { name: beneficiary.name } : undefined,
     };
   });
@@ -51,17 +62,25 @@ export async function getAttendances(
 
   return attendances.sort((first, second) => {
     if (sortBy === "name") {
-      return (first.beneficiaries?.name ?? "").localeCompare(
-        second.beneficiaries?.name ?? "",
-        "pt-BR",
-        { sensitivity: "base" },
-      ) * direction;
+      return (
+        (first.beneficiaries?.name ?? "").localeCompare(
+          second.beneficiaries?.name ?? "",
+          "pt-BR",
+          { sensitivity: "base" },
+        ) * direction
+      );
     }
 
     if (sortBy === "category") {
-      return first.type.localeCompare(second.type, "pt-BR", {
-        sensitivity: "base",
-      }) * direction;
+      return (
+        first.type.localeCompare(second.type, "pt-BR", {
+          sensitivity: "base",
+        }) * direction
+      );
+    }
+
+    if (sortBy === "amount") {
+      return (first.amount_cents - second.amount_cents) * direction;
     }
 
     const firstTimestamp = Date.parse(
@@ -91,7 +110,10 @@ export async function createAttendance(
     "Usuário";
 
   const { error } = await supabase.from("attendances").insert({
-    ...data,
+    beneficiary_id: data.beneficiary_id,
+    type: data.type,
+    description: data.description,
+    amount_cents: normalizeAmountCents(data.amount_cents),
     created_by_name: createdByName,
   });
 
@@ -99,12 +121,20 @@ export async function createAttendance(
     return { success: false, error: error.message };
   }
 
+  revalidatePath("/attendances");
+  revalidatePath("/history");
+  revalidatePath("/");
   return { success: true };
 }
 
 export async function updateAttendance(
   id: string,
-  data: { beneficiary_id: string; type: string; description?: string },
+  data: {
+    beneficiary_id: string;
+    type: string;
+    description?: string;
+    amount_cents?: number;
+  },
 ): Promise<{ success: boolean; error?: string }> {
   const trimmedId = id.trim();
   const beneficiaryId = data.beneficiary_id.trim();
@@ -124,6 +154,7 @@ export async function updateAttendance(
       beneficiary_id: beneficiaryId,
       type,
       description: data.description?.trim() || "",
+      amount_cents: normalizeAmountCents(data.amount_cents),
     })
     .eq("id", trimmedId)
     .is("deleted_at", null)
@@ -148,6 +179,7 @@ export async function createAttendancesBulk(
     beneficiary_id: string;
     type: string;
     description?: string;
+    amount_cents?: number;
   }[],
 ): Promise<{ success: boolean; count: number; error?: string }> {
   if (!Array.isArray(items) || items.length === 0) {
@@ -236,6 +268,7 @@ export async function createAttendancesBulk(
           typeof item.description === "string" && item.description.trim()
             ? item.description.trim()
             : null,
+        amount_cents: normalizeAmountCents(item.amount_cents),
       },
     ];
   });

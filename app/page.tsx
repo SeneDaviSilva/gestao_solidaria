@@ -29,6 +29,7 @@ async function DashboardContent() {
     .map((attendance) => ({
       id: attendance.id,
       type: attendance.type,
+      amount_cents: attendance.amount_cents ?? 0,
       date: attendance.date,
       created_at: attendance.created_at,
       description: attendance.description,

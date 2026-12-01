@@ -22,29 +22,44 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createSupportType, type SupportType } from "@/services/supportTypes";
-import { updateBeneficiary } from "@/services/beneficiaries";
+import { updateAttendance } from "@/services/attendances";
+import {
+  formatCentsToBRL,
+  formatCurrencyInput,
+  parseCurrencyInputToCents,
+} from "@/utils/currency";
 import { sortSupportTypes } from "@/utils/supportTypes";
 
-type BeneficiaryToEdit = {
+type AttendanceToEdit = {
   id: string;
-  name: string;
-  contact?: string | null;
-  category: string;
+  beneficiary_id: string;
+  type: string;
+  description?: string | null;
+  amount_cents?: number | null;
 };
 
-export function EditBeneficiaryDialog({
-  beneficiary,
+type BeneficiaryOption = { id: string; name: string };
+
+export function EditAttendanceDialog({
+  attendance,
+  beneficiaries,
   supportTypes: initialSupportTypes,
 }: {
-  beneficiary: BeneficiaryToEdit;
+  attendance: AttendanceToEdit;
+  beneficiaries: BeneficiaryOption[];
   supportTypes: SupportType[];
 }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(beneficiary.name);
-  const [contact, setContact] = useState(beneficiary.contact ?? "");
-  const [category, setCategory] = useState<string | null>(
-    beneficiary.category || null,
+  const [selectedBeneficiaryId, setSelectedBeneficiaryId] = useState(
+    attendance.beneficiary_id,
   );
+  const [type, setType] = useState<string | null>(attendance.type);
+  const [amountInput, setAmountInput] = useState(
+    attendance.amount_cents && attendance.amount_cents > 0
+      ? formatCentsToBRL(attendance.amount_cents)
+      : "",
+  );
+  const [description, setDescription] = useState(attendance.description ?? "");
   const [addedSupportTypes, setAddedSupportTypes] = useState<SupportType[]>([]);
   const [showNewTypeForm, setShowNewTypeForm] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
@@ -59,6 +74,9 @@ export function EditBeneficiaryDialog({
         !initialSupportTypes.some((supportType) => supportType.id === id),
     ),
   ]);
+  const selectedBeneficiary = beneficiaries.find(
+    (beneficiary) => beneficiary.id === selectedBeneficiaryId,
+  );
 
   async function addNewType() {
     setAddingType(true);
@@ -73,7 +91,7 @@ export function EditBeneficiaryDialog({
 
       const createdType = result.data;
       setAddedSupportTypes((current) => [...current, createdType]);
-      setCategory(createdType.name);
+      setType(createdType.name);
       setNewTypeName("");
       setShowNewTypeForm(false);
       router.refresh();
@@ -89,30 +107,31 @@ export function EditBeneficiaryDialog({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!name.trim() || !category) {
-      toast.error("Preencha o nome e selecione uma categoria.");
+    if (!selectedBeneficiaryId || !type) {
+      toast.error("Selecione o assistido e o tipo de apoio.");
       return;
     }
 
     setSaving(true);
     try {
-      const result = await updateBeneficiary(beneficiary.id, {
-        name,
-        contact,
-        category,
+      const result = await updateAttendance(attendance.id, {
+        beneficiary_id: selectedBeneficiaryId,
+        type,
+        description,
+        amount_cents: parseCurrencyInputToCents(amountInput),
       });
       if (!result.success) {
-        toast.error("Não foi possível atualizar o assistido.", {
+        toast.error("Não foi possível atualizar o atendimento.", {
           description: result.error,
         });
         return;
       }
 
-      toast.success("Assistido atualizado com sucesso");
+      toast.success("Atendimento atualizado com sucesso");
       setOpen(false);
       router.refresh();
     } catch (error) {
-      toast.error("Não foi possível atualizar o assistido.", {
+      toast.error("Não foi possível atualizar o atendimento.", {
         description:
           error instanceof Error ? error.message : "Tente novamente.",
       });
@@ -127,9 +146,14 @@ export function EditBeneficiaryDialog({
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
         if (nextOpen) {
-          setName(beneficiary.name);
-          setContact(beneficiary.contact ?? "");
-          setCategory(beneficiary.category || null);
+          setSelectedBeneficiaryId(attendance.beneficiary_id);
+          setType(attendance.type);
+          setAmountInput(
+            attendance.amount_cents && attendance.amount_cents > 0
+              ? formatCentsToBRL(attendance.amount_cents)
+              : "",
+          );
+          setDescription(attendance.description ?? "");
           setShowNewTypeForm(false);
           setNewTypeName("");
         }
@@ -140,7 +164,7 @@ export function EditBeneficiaryDialog({
           <Button
             className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
             size="icon"
-            title="Editar assistido"
+            title="Editar atendimento"
             type="button"
             variant="ghost"
           >
@@ -150,40 +174,47 @@ export function EditBeneficiaryDialog({
       />
       <DialogContent className="border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Editar Assistido</DialogTitle>
+          <DialogTitle>Editar Atendimento</DialogTitle>
         </DialogHeader>
         <form className="mt-4 space-y-4" onSubmit={onSubmit}>
           <div className="space-y-2">
-            <Label htmlFor={`beneficiary-name-${beneficiary.id}`}>Nome completo</Label>
-            <Input
-              id={`beneficiary-name-${beneficiary.id}`}
-              onChange={(event) => setName(event.target.value)}
-              required
-              value={name}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={`beneficiary-contact-${beneficiary.id}`}>
-              Contato (WhatsApp)
+            <Label htmlFor={`attendance-beneficiary-${attendance.id}`}>
+              Assistido
             </Label>
-            <Input
-              id={`beneficiary-contact-${beneficiary.id}`}
-              inputMode="numeric"
-              maxLength={11}
-              onChange={(event) =>
-                setContact(
-                  event.target.value.replace(/\D/g, "").slice(0, 11),
+            <Select
+              id={`attendance-beneficiary-${attendance.id}`}
+              value={selectedBeneficiaryId}
+              onValueChange={(value) =>
+                setSelectedBeneficiaryId(
+                  typeof value === "string" ? value : "",
                 )
               }
-              placeholder="Ex: 11999999999"
-              type="tel"
-              value={contact}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Selecione...">
+                  {selectedBeneficiary
+                    ? selectedBeneficiary.name
+                    : "Selecione..."}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {beneficiaries.map((beneficiary) => (
+                  <SelectItem key={beneficiary.id} value={beneficiary.id}>
+                    {beneficiary.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <input
+              type="hidden"
+              name={`beneficiary_id-${attendance.id}`}
+              value={selectedBeneficiaryId}
             />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={`beneficiary-category-${beneficiary.id}`}>
-                Categoria de Apoio
+              <Label htmlFor={`attendance-type-${attendance.id}`}>
+                Tipo de Apoio
               </Label>
               <Button
                 className="h-auto px-1 py-0 text-xs"
@@ -220,11 +251,11 @@ export function EditBeneficiaryDialog({
               </div>
             )}
             <Select
-              id={`beneficiary-category-${beneficiary.id}`}
+              id={`attendance-type-${attendance.id}`}
               required
-              value={category}
+              value={type}
               onValueChange={(value) =>
-                setCategory(typeof value === "string" ? value : null)
+                setType(typeof value === "string" ? value : null)
               }
             >
               <SelectTrigger className="w-full">
@@ -238,6 +269,31 @@ export function EditBeneficiaryDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`attendance-amount-${attendance.id}`}>
+              Valor Doado / Estimado (Opcional)
+            </Label>
+            <Input
+              id={`attendance-amount-${attendance.id}`}
+              inputMode="numeric"
+              onChange={(event) =>
+                setAmountInput(formatCurrencyInput(event.target.value))
+              }
+              placeholder="R$ 0,00"
+              value={amountInput}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`attendance-description-${attendance.id}`}>
+              Observações
+            </Label>
+            <textarea
+              className="flex min-h-[80px] w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-950 dark:border-zinc-800"
+              id={`attendance-description-${attendance.id}`}
+              onChange={(event) => setDescription(event.target.value)}
+              value={description}
+            />
           </div>
           <div className="flex justify-end pt-2">
             <Button disabled={saving} type="submit">

@@ -15,11 +15,10 @@ function setColumnWidths(
 ) {
   worksheet["!cols"] = headers.map((header, columnIndex) => {
     const maxLength = records.reduce(
-      (max, row) =>
-        Math.max(max, String(row[columnIndex] ?? "").length),
+      (max, row) => Math.max(max, String(row[columnIndex] ?? "").length),
       header.length,
     );
-    return { wch: Math.min(40, Math.max(maxLength, 12)) };
+    return { wch: Math.min(40, Math.max(maxLength + 3, 14)) };
   });
 }
 
@@ -41,6 +40,7 @@ export function FullBackupButton() {
       const attendanceHeaders = [
         "Assistido",
         "Tipo de Apoio",
+        "Valor (R$)",
         "Observações",
         "Data",
         "Registrado por",
@@ -55,26 +55,56 @@ export function FullBackupButton() {
       const attendanceRows = attendances.map((record) => [
         record.beneficiaries?.name ?? "",
         record.type,
+        Number(((record.amount_cents || 0) / 100).toFixed(2)),
         record.description ?? "",
         new Date(record.date).toLocaleDateString("pt-BR"),
         record.created_by_name || "Sistema",
       ]);
+      const totalAmountCents = attendances.reduce(
+        (sum, record) => sum + (record.amount_cents || 0),
+        0,
+      );
+
+      const orgHeaderRows = getOrganizationHeaderRows(orgSettings);
       const beneficiarySheetRows = [
-        ...getOrganizationHeaderRows(orgSettings),
+        ...orgHeaderRows,
         beneficiaryHeaders,
         ...beneficiaryRows,
       ];
-      const attendanceSheetRows = [
-        ...getOrganizationHeaderRows(orgSettings),
+      const attendanceSheetRows: (string | number | boolean)[][] = [
+        ...orgHeaderRows,
         attendanceHeaders,
         ...attendanceRows,
       ];
-      const beneficiarySheet = XLSX.utils.aoa_to_sheet([
-        ...beneficiarySheetRows,
-      ]);
-      const attendanceSheet = XLSX.utils.aoa_to_sheet([
-        ...attendanceSheetRows,
-      ]);
+
+      if (attendanceRows.length > 0) {
+        attendanceSheetRows.push([]);
+        attendanceSheetRows.push([
+          "TOTAL GERAL",
+          "",
+          Number((totalAmountCents / 100).toFixed(2)),
+          "",
+          "",
+          "",
+        ]);
+      }
+
+      const beneficiarySheet = XLSX.utils.aoa_to_sheet(beneficiarySheetRows);
+      const attendanceSheet = XLSX.utils.aoa_to_sheet(attendanceSheetRows);
+
+      const startDataRow = orgHeaderRows.length + 1;
+      for (
+        let rowIndex = startDataRow;
+        rowIndex < attendanceSheetRows.length;
+        rowIndex += 1
+      ) {
+        const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: 2 });
+        const cell = attendanceSheet[cellAddress];
+        if (cell && typeof cell.v === "number") {
+          cell.z = '"R$ "#,##0.00';
+        }
+      }
+
       setColumnWidths(
         beneficiarySheet,
         beneficiaryHeaders,
