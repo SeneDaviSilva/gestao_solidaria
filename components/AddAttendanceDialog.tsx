@@ -29,7 +29,20 @@ import {
 } from "@/utils/currency";
 import { sortSupportTypes } from "@/utils/supportTypes";
 
-type BeneficiaryOption = { id: string; name: string };
+type BeneficiaryOption = {
+  id: string;
+  name: string;
+  category?: string | null;
+};
+
+function normalizeSupportName(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+}
 
 export function AddAttendanceDialog({
   beneficiaries,
@@ -59,6 +72,23 @@ export function AddAttendanceDialog({
   const selectedBeneficiary = beneficiaries.find(
     (beneficiary) => beneficiary.id === selectedBeneficiaryId,
   );
+
+  function handleBeneficiaryChange(value: unknown) {
+    const nextId = typeof value === "string" ? value : "";
+    setSelectedBeneficiaryId(nextId);
+
+    const beneficiary = beneficiaries.find((item) => item.id === nextId);
+    if (beneficiary?.category) {
+      const normalizedCategory = normalizeSupportName(beneficiary.category);
+      const matchedType = supportTypes.find(
+        (supportType) =>
+          normalizeSupportName(supportType.name) === normalizedCategory,
+      );
+      setType(matchedType ? matchedType.name : null);
+    } else {
+      setType(null);
+    }
+  }
 
   async function addSupportType() {
     setAddingType(true);
@@ -128,6 +158,7 @@ export function AddAttendanceDialog({
         description: "Entrega salva com sucesso.",
       });
       setSelectedBeneficiaryId("");
+      setType(null);
       setAmountInput("");
       setOpen(false);
       router.refresh();
@@ -173,11 +204,7 @@ export function AddAttendanceDialog({
             <Select
               id="beneficiary_id"
               value={selectedBeneficiaryId}
-              onValueChange={(value) =>
-                setSelectedBeneficiaryId(
-                  typeof value === "string" ? value : "",
-                )
-              }
+              onValueChange={handleBeneficiaryChange}
             >
               <SelectTrigger className="w-full border-zinc-200 dark:border-zinc-700">
                 <SelectValue placeholder="Selecione...">
@@ -248,7 +275,9 @@ export function AddAttendanceDialog({
               }
             >
               <SelectTrigger className="w-full border-zinc-200 dark:border-zinc-700">
-                <SelectValue placeholder="Selecione..." />
+                <SelectValue placeholder="Selecione...">
+                  {type || "Selecione..."}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {supportTypes.map((supportType) => (

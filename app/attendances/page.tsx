@@ -71,9 +71,10 @@ async function AttendanceContent({ searchParams }: PageProps) {
       getSupportTypes(),
       getOrganizationSettings(),
     ]);
-  const mappedBeneficiaries = beneficiaries.map(({ id, name }) => ({
+ const mappedBeneficiaries = beneficiaries.map(({ id, name, category }) => ({
     id,
     name,
+    category,
   }));
 
   const totalAmountCents = attendances.reduce(

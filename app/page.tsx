@@ -43,6 +43,7 @@ async function DashboardContent() {
       beneficiaries={beneficiaries.map((beneficiary) => ({
         id: beneficiary.id,
         name: beneficiary.name,
+        category: beneficiary.category,
         created_at: beneficiary.created_at,
       }))}
       supportTypes={supportTypes}

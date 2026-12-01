@@ -32,6 +32,7 @@ import { formatCentsToBRL } from "@/utils/currency";
 type Beneficiary = {
   id: string;
   name: string;
+  category?: string | null;
   created_at: string;
 };
 
@@ -237,7 +238,11 @@ export function DashboardInteractive({
         <div className="flex flex-wrap gap-2">
           <AddBeneficiaryDialog supportTypes={supportTypes} />
           <AddAttendanceDialog
-            beneficiaries={beneficiaries.map(({ id, name }) => ({ id, name }))}
+            beneficiaries={beneficiaries.map(({ id, name, category }) => ({
+              id,
+              name,
+              category,
+            }))}
             supportTypes={supportTypes}
           />
         </div>
