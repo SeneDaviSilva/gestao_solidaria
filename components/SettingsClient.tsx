@@ -102,7 +102,6 @@ const themeChoices = [
 
 const supportContacts = [
   { label: "E-mail", value: "davisenepj888@gmail.com" },
-  { label: "WhatsApp", value: "11 94102-8828" },
 ];
 
 export function SettingsClient({
